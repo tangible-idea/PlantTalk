@@ -5,6 +5,7 @@
 #   make esp-monitor  시리얼 로그만
 #   make server       서버 실행 (BLE 수신 켬)
 #   make test         서버 테스트
+#   make tunnel       Cloudflare Tunnel 로 서버를 인터넷에 공개 (make server 와 다른 터미널에서)
 #
 # 포트는 자동으로 찾는다. 여러 개 꽂혀 있으면 직접 지정: make esp PORT=/dev/cu.usbmodem2101
 
@@ -13,7 +14,7 @@ FW := firmware
 CONFIG := $(FW)/include/config.h
 PORT ?= $(firstword $(wildcard /dev/cu.usbmodem*))
 
-.PHONY: esp esp-build esp-upload esp-monitor esp-port server test
+.PHONY: esp esp-build esp-upload esp-monitor esp-port server test tunnel
 
 esp: esp-upload esp-monitor
 
@@ -57,3 +58,23 @@ server:
 
 test:
 	cd server && npm test
+
+# Cloudflare Tunnel. 맥에서 돌고 있는 서버를 공개 주소로 연결한다. 공유기 포트를 열 필요가 없다.
+#   TUNNEL 을 비워 두면 계정 없이 임시 주소(*.trycloudflare.com)를 받는다. 다시 실행하면 주소가 바뀐다.
+#   고정 도메인은 README "Cloudflare 로 공개하기" 참고 후 make tunnel TUNNEL=planttalk
+TUNNEL ?=
+SERVER_PORT ?= 8787
+tunnel:
+	@command -v cloudflared >/dev/null || { echo ">> cloudflared 가 없습니다: brew install cloudflared"; exit 1; }
+	@grep -Eq '^ADMIN_TOKEN=.+' server/.env 2>/dev/null || { \
+		echo ">> server/.env 에 ADMIN_TOKEN 을 먼저 넣으세요. 비어 있으면 누구나 식물을 바꾸고 Claude 를 호출할 수 있습니다."; \
+		echo "   예: echo ADMIN_TOKEN=$$(openssl rand -hex 16) >> server/.env  (그다음 make server 재시작)"; \
+		exit 1; }
+	@grep -Eq '^DEVICE_TOKEN=.+' server/.env && ! grep -Eq '^DEVICE_TOKEN=change-me$$' server/.env || { \
+		echo ">> server/.env 의 DEVICE_TOKEN 을 기본값에서 바꾸세요 (펌웨어 config.h 와 같은 값)."; \
+		exit 1; }
+	@if [ -n "$(TUNNEL)" ]; then \
+		cloudflared tunnel --url http://localhost:$(SERVER_PORT) run $(TUNNEL); \
+	else \
+		cloudflared tunnel --url http://localhost:$(SERVER_PORT); \
+	fi

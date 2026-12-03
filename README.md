@@ -53,6 +53,24 @@ npm start              # http://localhost:8787
 - 데이터는 `server/data/db.json`에 저장된다. 처음 실행하면 `plants.example.json`의 Basil과 Moni가 들어간다.
 - 테스트: `npm test`
 
+### Cloudflare 로 공개하기
+
+서버는 파일 DB(`data/db.json`), 상시 타이머, Discord 봇, 맥의 BLE 를 쓰기 때문에 맥에서 그대로 돌리고, Cloudflare Tunnel 로 공개 주소만 붙인다. 공유기 포트를 열 필요가 없다.
+
+1. `brew install cloudflared`
+2. `server/.env` 에 `ADMIN_TOKEN` 을 넣고 `DEVICE_TOKEN` 을 기본값에서 바꾼다. 둘 중 하나라도 그대로면 `make tunnel` 이 시작하지 않는다.
+3. 터미널 하나에서 `make server`, 다른 터미널에서 `make tunnel`. 로그에 나오는 `https://….trycloudflare.com` 주소를 휴대폰에서 연다. 이 임시 주소는 다시 실행할 때마다 바뀐다.
+4. Cloudflare 에 등록한 도메인이 있으면 고정 주소를 쓴다.
+   ```bash
+   cloudflared tunnel login
+   cloudflared tunnel create planttalk
+   cloudflared tunnel route dns planttalk plants.example.com
+   make tunnel TUNNEL=planttalk
+   ```
+5. Wi-Fi 센서가 집 밖 서버로 보내야 한다면 펌웨어 `config.h` 의 `SERVER_URL` 을 공개 주소(https)로 바꾼다.
+
+- 식물 목록과 채팅 기록은 읽을 때 토큰이 필요 없다. 주소를 아는 사람은 볼 수 있으니, 가족만 보게 하려면 고정 도메인에 Cloudflare Zero Trust Access(이메일 인증)를 붙인다. 이때 센서가 쓰는 `/api/readings` 경로는 Access 에서 뺀다.
+
 ### BLE 수신 (Wi-Fi 없을 때, 선택)
 
 센서가 Wi-Fi에 연결하지 못하면 BLE 모드로 들어가 PlantTalk 서비스를 광고한다. 서버를 센서 근처(약 10m)의 맥에서 돌리면 서버가 센서에 연결하고, 연결이 유지되는 동안 센서가 `BLE_INTERVAL_SEC`(기본 30초)마다 측정값을 보낸다. 받은 값은 Wi-Fi로 받은 것과 똑같이 처리된다.
