@@ -36,21 +36,24 @@ export function describeDay(info) {
     .join("\n");
 }
 
+// 올해와 내년 공휴일. 연말에도 "다음 공휴일"을 알 수 있도록 내년 것까지 받는다.
+// 서버(createHolidays)와 Cloudflare Worker 가 같이 쓴다.
+export async function fetchHolidays({ country = "KR", year = new Date().getFullYear(), fetchImpl = fetch }) {
+  const load = async (y) => {
+    const res = await fetchImpl(`https://date.nager.at/api/v3/PublicHolidays/${y}/${country}`, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()).map((h) => ({ date: h.date, name: h.localName || h.name }));
+  };
+  const [a, b] = await Promise.all([load(year), load(year + 1)]);
+  return [...a, ...b].sort((x, y) => x.date.localeCompare(y.date));
+}
+
 export function createHolidays({ country = "KR", fetchImpl = fetch }) {
   let holidays = [];
 
-  async function load(year) {
-    const res = await fetchImpl(`https://date.nager.at/api/v3/PublicHolidays/${year}/${country}`, { signal: AbortSignal.timeout(10000) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return (await res.json()).map((h) => ({ date: h.date, name: h.localName || h.name }));
-  }
-
   async function refresh() {
-    const year = new Date().getFullYear();
     try {
-      // 연말에도 "다음 공휴일"을 알 수 있도록 내년 것까지 받는다
-      const [a, b] = await Promise.all([load(year), load(year + 1)]);
-      holidays = [...a, ...b].sort((x, y) => x.date.localeCompare(y.date));
+      holidays = await fetchHolidays({ country, fetchImpl });
     } catch (err) {
       console.warn(`[holidays] refresh failed: ${err.message}`);
     }

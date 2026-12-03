@@ -3,14 +3,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { STATUS_LABEL } from "./status.js";
 
-const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
-const LANGUAGE = process.env.CHAT_LANGUAGE || "한국어";
-const OWNER = process.env.OWNER_NAME || "주인";
 const HISTORY_LENGTH = 30;
 
-const client = new Anthropic();
-
-const RULES = `You give voice to the houseplants in a group chat with their owner ("${OWNER}"). Each plant has a soil sensor that measures only soil moisture and the sensor's own battery. Each turn you get the plants' personas, their latest readings, the recent chat, and what just happened; you decide which plants speak and write their messages.
+const rules = (OWNER, LANGUAGE) => `You give voice to the houseplants in a group chat with their owner ("${OWNER}"). Each plant has a soil sensor that measures only soil moisture and the sensor's own battery. Each turn you get the plants' personas, their latest readings, the recent chat, and what just happened; you decide which plants speak and write their messages.
 
 How the plants talk:
 - Each plant speaks strictly in its own personality and speech style, like a real person typing in a group chat: one or two short sentences, no narration, no stage directions, no name prefix.
@@ -55,11 +50,11 @@ function describeState(plant, readings, now) {
   );
 }
 
-function formatChat(messages) {
+function formatChat(messages, timeZone) {
   if (messages.length === 0) return "(no messages yet)";
   return messages
     .map((m) => {
-      const time = new Date(m.ts).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+      const time = new Date(m.ts).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone });
       return `[${time}] ${m.author}: ${m.text}`;
     })
     .join("\n");
@@ -88,6 +83,19 @@ function replySchema(plantIds) {
 }
 
 /**
+ * 대사를 만드는 함수를 만든다. 서버는 아래 planReplies(환경 변수 사용)를, Cloudflare Worker 는 이 함수를 직접 쓴다.
+ * @param {object} opts
+ * @param {Anthropic} [opts.client] 없으면 ANTHROPIC_API_KEY 나 `ant auth login` 프로필로 만든다
+ * @param {string} [opts.timeZone] 채팅 시각과 아침 인사 날짜를 이 시간대로 적는다 (없으면 서버 로컬)
+ */
+export function createPlanner({ client, model = "claude-opus-5-5", language = "한국어", owner = "주인", timeZone } = {}) {
+  client ??= new Anthropic();
+  const RULES = rules(owner, language);
+  return (args) => plan({ client, model, RULES, timeZone }, args);
+}
+
+let defaultPlanner;
+/**
  * @param {object} args
  * @param {object[]} args.plants
  * @param {(plantId: string) => object[]} args.readingsOf
@@ -96,7 +104,16 @@ function replySchema(plantIds) {
  * @param {{type: "owner", text: string} | {type: "sensor", plantId: string, events: string[]} | {type: "morning"}} args.trigger
  * @returns {Promise<{plantId: string, text: string}[]>}
  */
-export async function planReplies({ plants, readingsOf, chat, context, trigger }) {
+export function planReplies(args) {
+  defaultPlanner ??= createPlanner({
+    model: process.env.CLAUDE_MODEL || undefined,
+    language: process.env.CHAT_LANGUAGE || undefined,
+    owner: process.env.OWNER_NAME || undefined,
+  });
+  return defaultPlanner(args);
+}
+
+async function plan({ client, model, RULES, timeZone }, { plants, readingsOf, chat, context, trigger }) {
   if (plants.length === 0) return [];
   const now = Date.now();
 
@@ -106,11 +123,11 @@ export async function planReplies({ plants, readingsOf, chat, context, trigger }
     trigger.type === "owner"
       ? `The owner just wrote the last message in the chat. Decide who replies.`
       : trigger.type === "morning"
-        ? `It is morning (${new Date(now).toLocaleString("ko-KR")}). Nobody has written yet; the plants start the day with a greeting.`
+        ? `It is morning (${new Date(now).toLocaleString("ko-KR", { timeZone })}). Nobody has written yet; the plants start the day with a greeting.`
         : `Sensor event for ${trigger.plantId}:\n${trigger.events.map((e) => `- ${e}`).join("\n")}`;
 
   const response = await client.beta.messages.create({
-    model: MODEL,
+    model,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
@@ -123,7 +140,7 @@ export async function planReplies({ plants, readingsOf, chat, context, trigger }
     messages: [
       {
         role: "user",
-        content: `Latest sensor readings:\n${states}\n\n${context ? `${context}\n\n` : ""}Recent chat:\n${formatChat(chat.slice(-HISTORY_LENGTH))}\n\n${what}`,
+        content: `Latest sensor readings:\n${states}\n\n${context ? `${context}\n\n` : ""}Recent chat:\n${formatChat(chat.slice(-HISTORY_LENGTH), timeZone)}\n\n${what}`,
       },
     ],
   });

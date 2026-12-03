@@ -25,6 +25,7 @@
 ```
 firmware/   PlatformIO (Arduino core 3.x, pioarduino) 펌웨어
 server/     Node 20+ 서버: API, 상태 해석, Claude 대사 생성, Discord 연동, 대시보드
+            (server/worker/ 는 같은 코드를 Cloudflare Workers 에서 돌리는 입구)
 ```
 
 ### 서버 흐름
@@ -53,9 +54,38 @@ npm start              # http://localhost:8787
 - 데이터는 `server/data/db.json`에 저장된다. 처음 실행하면 `plants.example.json`의 Basil과 Moni가 들어간다.
 - 테스트: `npm test`
 
-### Cloudflare 로 공개하기
+### Cloudflare Workers 로 배포하기
 
-서버는 파일 DB(`data/db.json`), 상시 타이머, Discord 봇, 맥의 BLE 를 쓰기 때문에 맥에서 그대로 돌리고, Cloudflare Tunnel 로 공개 주소만 붙인다. 공유기 포트를 열 필요가 없다.
+맥을 켜 두지 않아도 되도록 같은 서버를 Cloudflare Workers 에서도 돌릴 수 있다. 대시보드 파일은 Workers Assets 가, API 는 `worker/` 의 Worker 가 맡는다. 식물·측정값·채팅·날씨 캐시는 Durable Object(SQLite 저장소) 하나에 저장되고, 아침 인사는 Durable Object 알람으로 보낸다. 상태 해석, Claude 대사, 날씨 코드는 맥 서버와 같은 `src/` 모듈을 쓴다.
+
+맥 서버와 다른 점:
+
+- **BLE 수신 없음.** 센서는 Wi-Fi 로 `https://…/api/readings` 에 보내야 한다.
+- **Discord 는 보내기만.** 식물 말은 webhook 으로 채널에 올라가지만, 채널에 쓴 글은 식물에게 전달되지 않는다(Worker 는 Discord 게이트웨이에 상시 연결할 수 없다). 대화는 대시보드에서 한다.
+- **토큰이 꼭 필요하다.** `ADMIN_TOKEN`, `DEVICE_TOKEN` 이 없으면 쓰기 API 가 503 을 돌려준다. 대시보드에서 처음 글을 쓰거나 식물을 바꿀 때 `ADMIN_TOKEN` 을 한 번 물어본다.
+- 날씨 위치를 정하지 않으면 대시보드를 처음 연 곳의 도시(Cloudflare 접속 위치)를 쓴다. `wrangler.jsonc` 의 `vars` 에서 고정할 수 있다.
+- 맥 서버의 `data/db.json` 은 옮겨 가지 않는다. 처음에는 Basil 과 Moni 로 시작한다.
+
+```bash
+cd server
+npm install
+npx wrangler login                          # 브라우저에서 Cloudflare 계정 로그인
+npx wrangler secret put ADMIN_TOKEN         # 대시보드 관리자 토큰 (openssl rand -hex 16 등)
+npx wrangler secret put DEVICE_TOKEN        # 펌웨어 config.h 의 DEVICE_TOKEN 과 같은 값
+npx wrangler secret put ANTHROPIC_API_KEY
+npx wrangler secret put DISCORD_WEBHOOK_URL # 선택
+npx wrangler secret put KMA_SERVICE_KEY     # 선택, 기상청 단기예보
+npm run cf:deploy                           # https://planttalk.<계정>.workers.dev
+```
+
+- 로컬에서 먼저 보려면 `server/.dev.vars` 에 `ADMIN_TOKEN=…`, `DEVICE_TOKEN=…`, `ANTHROPIC_API_KEY=…` 를 적고 `npm run cf:dev`.
+- 펌웨어 `config.h` 의 `SERVER_URL` 을 배포 주소(https)로 바꾸고 다시 올린다.
+- 식물 목록과 채팅 기록은 읽을 때 토큰이 필요 없다. 가족만 보게 하려면 Cloudflare Zero Trust Access 로 이메일 인증을 앞에 두고, 센서가 쓰는 `/api/readings` 는 Access 에서 뺀다.
+- 무료 플랜으로 충분한 규모다(Durable Object SQLite 저장소는 무료 플랜에서도 쓸 수 있다). Claude 호출 비용은 별도.
+
+### 맥 서버를 Cloudflare Tunnel 로 공개하기
+
+BLE 나 Discord 양방향 대화가 필요하면 맥에서 서버를 그대로 돌리고, Cloudflare Tunnel 로 공개 주소만 붙인다. 공유기 포트를 열 필요가 없다.
 
 1. `brew install cloudflared`
 2. `server/.env` 에 `ADMIN_TOKEN` 을 넣고 `DEVICE_TOKEN` 을 기본값에서 바꾼다. 둘 중 하나라도 그대로면 `make tunnel` 이 시작하지 않는다.
