@@ -104,11 +104,9 @@ export function describeWeather(w) {
     .join("\n");
 }
 
-// lat/lon 을 주지 않으면 start() 에서 IP 로 위치를 찾고, 그것도 실패하면 서울을 쓴다.
-export function createWeather({ lat, lon, place, timezone = "auto", fetchImpl = fetch }) {
-  let latest = null;
-  let country = null;
-
+// 날씨와 대기질을 한 번 받아 요약한다. 대기질만 실패하면 previousAir 를 그대로 쓴다.
+// 서버(createWeather)와 Cloudflare Worker 가 같이 쓴다.
+export async function fetchWeather({ lat, lon, place, timezone = "auto", fetchImpl = fetch, previousAir = null }) {
   async function fetchAir() {
     const url = new URL("https://air-quality-api.open-meteo.com/v1/air-quality");
     url.search = new URLSearchParams({
@@ -124,25 +122,33 @@ export function createWeather({ lat, lon, place, timezone = "auto", fetchImpl = 
     return summarizeAir(await res.json());
   }
 
+  const url = new URL("https://api.open-meteo.com/v1/forecast");
+  url.search = new URLSearchParams({
+    latitude: lat,
+    longitude: lon,
+    timezone,
+    forecast_days: 2,
+    current: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day",
+    daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset",
+  });
+  const res = await fetchImpl(url, { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const next = summarize(await res.json(), place);
+  next.air = await fetchAir().catch((err) => {
+    console.warn(`[weather] air quality failed: ${err.message}`);
+    return previousAir;
+  });
+  return next;
+}
+
+// lat/lon 을 주지 않으면 start() 에서 IP 로 위치를 찾고, 그것도 실패하면 서울을 쓴다.
+export function createWeather({ lat, lon, place, timezone = "auto", fetchImpl = fetch }) {
+  let latest = null;
+  let country = null;
+
   async function refresh() {
-    const url = new URL("https://api.open-meteo.com/v1/forecast");
-    url.search = new URLSearchParams({
-      latitude: lat,
-      longitude: lon,
-      timezone,
-      forecast_days: 2,
-      current: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day",
-      daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset",
-    });
     try {
-      const res = await fetchImpl(url, { signal: AbortSignal.timeout(10000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const next = summarize(await res.json(), place);
-      next.air = await fetchAir().catch((err) => {
-        console.warn(`[weather] air quality failed: ${err.message}`);
-        return latest?.air ?? null;
-      });
-      latest = next;
+      latest = await fetchWeather({ lat, lon, place, timezone, fetchImpl, previousAir: latest?.air ?? null });
     } catch (err) {
       // 실패해도 마지막 값을 계속 쓴다
       console.warn(`[weather] refresh failed: ${err.message}`);

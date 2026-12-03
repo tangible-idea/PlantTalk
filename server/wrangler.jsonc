@@ -1,0 +1,31 @@
+// Cloudflare Workers 배포 설정. README "Cloudflare Workers 로 배포하기" 참고.
+// 비밀 값(ADMIN_TOKEN, DEVICE_TOKEN, ANTHROPIC_API_KEY, 선택: DISCORD_WEBHOOK_URL, KMA_SERVICE_KEY)은
+// 여기에 적지 말고 `npx wrangler secret put 이름` 으로 넣는다.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "planttalk",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "HOME", "class_name": "PlantHome" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PlantHome"] }],
+  "vars": {
+    "OWNER_NAME": "주인",
+    "CHAT_LANGUAGE": "한국어",
+    "CLAUDE_MODEL": "claude-opus-5-5",
+    // 아침 인사 시각과 공휴일 날짜를 이 시간대로 계산한다
+    "TIMEZONE": "Asia/Seoul",
+    "HOLIDAY_COUNTRY": "KR",
+    "MORNING_GREETING": "1"
+    // 날씨 위치를 고정하려면: "WEATHER_PLACE": "강남구", "WEATHER_LAT": "37.4979", "WEATHER_LON": "127.0276"
+    // 비워 두면 대시보드를 처음 연 곳의 도시(Cloudflare 접속 위치)를 쓰고, 그것도 없으면 서울.
+  },
+  "observability": { "enabled": true }
+}

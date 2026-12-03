@@ -105,30 +105,34 @@ export function describeForecast(f) {
     .join("\n");
 }
 
+// 단기예보를 한 번 받아 요약한다. 서버(createKma)와 Cloudflare Worker 가 같이 쓴다.
+export async function fetchForecast({ serviceKey, grid, now = new Date(), fetchImpl = fetch }) {
+  const url = new URL(URL_BASE);
+  // 공공데이터포털의 "Decoding" 키를 넣는다. URLSearchParams 가 인코딩한다.
+  url.search = new URLSearchParams({ serviceKey, dataType: "JSON", numOfRows: 1000, pageNo: 1, ...baseTimeFor(now), ...grid });
+  const res = await fetchImpl(url, { signal: AbortSignal.timeout(10000) });
+  const text = await res.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    // 키 오류 등은 XML 로 온다
+    throw new Error(text.match(/<returnAuthMsg>(.*?)<\/returnAuthMsg>/)?.[1] ?? `HTTP ${res.status}`);
+  }
+  const header = json.response?.header;
+  if (header?.resultCode !== "00") {
+    throw new Error(header?.resultMsg ?? json.OpenAPI_ServiceResponse?.cmmMsgHeader?.returnAuthMsg ?? "unknown error");
+  }
+  return summarizeForecast(json.response.body.items.item, now);
+}
+
 export function createKma({ serviceKey, fetchImpl = fetch }) {
   let grid = null;
   let latest = null;
 
   async function refresh() {
-    const now = new Date();
-    const url = new URL(URL_BASE);
-    // 공공데이터포털의 "Decoding" 키를 넣는다. URLSearchParams 가 인코딩한다.
-    url.search = new URLSearchParams({ serviceKey, dataType: "JSON", numOfRows: 1000, pageNo: 1, ...baseTimeFor(now), ...grid });
     try {
-      const res = await fetchImpl(url, { signal: AbortSignal.timeout(10000) });
-      const text = await res.text();
-      let json;
-      try {
-        json = JSON.parse(text);
-      } catch {
-        // 키 오류 등은 XML 로 온다
-        throw new Error(text.match(/<returnAuthMsg>(.*?)<\/returnAuthMsg>/)?.[1] ?? `HTTP ${res.status}`);
-      }
-      const header = json.response?.header;
-      if (header?.resultCode !== "00") {
-        throw new Error(header?.resultMsg ?? json.OpenAPI_ServiceResponse?.cmmMsgHeader?.returnAuthMsg ?? "unknown error");
-      }
-      latest = summarizeForecast(json.response.body.items.item, now);
+      latest = await fetchForecast({ serviceKey, grid, fetchImpl });
     } catch (err) {
       console.warn(`[kma] refresh failed: ${err.message}`);
     }

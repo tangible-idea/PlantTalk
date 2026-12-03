@@ -2,7 +2,9 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#f4f6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c1311" media="(prefers-color-scheme: dark)">
 <title>PlantTalk</title>
 <style>
   /* 글꼴과 색은 udo 앱(Paperlogy + Barlow Condensed, 연녹색 바탕 + 라임 포인트)을 따른다.
@@ -22,6 +24,7 @@
     --shadow: 0 1px 2px rgba(23, 33, 29, .04), 0 8px 24px rgba(23, 33, 29, .04);
     --font: Paperlogy, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
     --num: BarlowCondensed, Paperlogy, sans-serif;
+    --safe-b: env(safe-area-inset-bottom, 0px);
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -34,27 +37,67 @@
     }
   }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--ink);
-         letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; }
+         letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
   .num { font-family: var(--num); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+  [hidden] { display: none !important; }
 
-  header { max-width: 1140px; margin: 0 auto; padding: 22px 20px 6px; display: flex; align-items: center; gap: 12px; }
-  .logo { width: 40px; height: 40px; border-radius: 13px; background: var(--lime); display: grid; place-items: center; font-size: 21px; }
-  header h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
-  header p { margin: 1px 0 0; color: var(--muted); font-size: 13px; }
-  .weather { margin-left: auto; display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line);
-             border-radius: 16px; padding: 7px 14px; font-size: 12px; color: var(--muted); }
-  .weather[hidden] { display: none; }
-  .weather .num { font-size: 22px; color: var(--ink); line-height: 1; }
-  .weather b { color: var(--ink); font-weight: 600; font-size: 13px; display: block; }
-  main { max-width: 1140px; margin: 0 auto; padding: 16px 20px 28px; display: grid; gap: 20px;
-         grid-template-columns: minmax(0, 1fr) minmax(0, 400px); }
-  @media (max-width: 880px) { main { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 24px; } header { padding: 18px 16px 2px; } }
+  /* ---- 앱 뼈대
+     모바일: 위에 이름 막대, 가운데 탭 내용, 아래에 탭 막대.
+     넓은 화면: 위 한 줄에 이름 · 탭 · 날씨, 아래에 탭 내용. */
+  .app { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+         grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "brand chip" "main main" "tabs tabs"; }
+  .brand { grid-area: brand; display: flex; align-items: center; gap: 9px; padding: 12px 16px 10px; min-width: 0; }
+  .brand svg { flex: none; width: 26px; height: 26px; color: var(--green); }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.03em; }
+  .brand p { margin: 0; color: var(--muted); font-size: 12px; display: none; }
+  .chip { grid-area: chip; align-self: center; margin-right: 12px; display: flex; align-items: center; gap: 6px;
+          border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 99px;
+          padding: 5px 12px 5px 10px; font-size: 12px; font-weight: 500; }
+  .chip .num { font-size: 18px; color: var(--ink); line-height: 1; }
+  main { grid-area: main; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .panel { padding: 4px 16px 24px; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 6px 0 12px; }
   h2 { font-size: 17px; font-weight: 700; margin: 0; letter-spacing: -0.02em; }
-  .section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 
-  .plants { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); align-content: start; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 18px; box-shadow: var(--shadow); }
+  .tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card);
+          border-top: 1px solid var(--line); padding: 0 8px var(--safe-b); }
+  .tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+         height: 58px; border: 0; border-radius: 0; background: none; color: var(--muted);
+         font-size: 11px; font-weight: 600; padding: 0; }
+  .tab:hover { background: none; }
+  .tab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .tab[aria-selected="true"] { color: var(--ink); }
+  .tab[aria-selected="true"]::before { content: ""; position: absolute; top: -1px; left: 30%; right: 30%; height: 2px;
+                                       border-radius: 0 0 2px 2px; background: var(--green); }
+  .tab .unread { position: absolute; top: 9px; left: calc(50% + 8px); min-width: 16px; height: 16px; padding: 0 4px;
+                 border-radius: 99px; background: var(--red); color: #fff; font-family: var(--num); font-size: 11px;
+                 line-height: 16px; text-align: center; }
+  /* 키보드가 올라와 있는 동안에는 탭 막대를 접어 입력창 자리를 넓힌다 */
+  body.typing .tabs { display: none; }
+
+  @media (min-width: 880px) {
+    .app { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+           grid-template-areas: "brand tabs chip" "main main main"; border-bottom: 0; }
+    .brand { padding: 18px 24px 14px; }
+    .brand p { display: block; }
+    .brand h1 { font-size: 20px; }
+    .chip { justify-self: end; margin-right: 24px; }
+    .tabs { align-self: center; display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 16px; }
+    .tab { flex-direction: row; gap: 7px; height: 38px; padding: 0 16px; border-radius: 12px; font-size: 14px; }
+    .tab svg { width: 19px; height: 19px; }
+    .tab:hover { color: var(--ink); }
+    .tab[aria-selected="true"] { background: var(--selection); }
+    .tab[aria-selected="true"]::before { display: none; }
+    .tab .unread { position: static; }
+    body.typing .tabs { display: flex; }
+    .panel { max-width: 1040px; margin: 0 auto; padding: 8px 24px 32px; }
+  }
+
+  /* ---- 식물 */
+  .plants { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-content: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; box-shadow: var(--shadow); }
   .plant-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .plant-head b { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
   .species { color: var(--muted); font-size: 13px; margin-left: 4px; }
@@ -68,14 +111,13 @@
   .moisture .num { font-size: 52px; line-height: 1; }
   .moisture small { font-size: 14px; color: var(--muted); }
   .meta { color: var(--muted); font-size: 12px; margin-top: 3px; line-height: 1.5; }
-  .meta .num { font-size: 13px; color: var(--ink); }
 
   /* 카드 안 작은 추이 그래프 (흙 수분, 배터리 각각 따로. 축 하나 = 0~100%) */
   .mini { margin-top: 14px; position: relative; }
   .mini-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--muted); }
   .mini-head b { font-family: var(--num); font-weight: 600; font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
   .mini-head .key { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
-  .mini svg { display: block; width: 100%; height: 46px; margin-top: 6px; overflow: visible; cursor: crosshair; }
+  .mini svg { display: block; width: 100%; height: 46px; margin-top: 6px; overflow: visible; cursor: crosshair; touch-action: pan-y; }
   .mini .range { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 3px; }
   .mini .tip { position: absolute; top: 20px; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
                background: var(--ink); color: var(--card); font-size: 12px; padding: 4px 8px; border-radius: 8px; }
@@ -83,44 +125,43 @@
   .no-data { margin-top: 14px; padding: 18px 12px; border: 1px dashed var(--line); border-radius: 14px; text-align: center;
              color: var(--muted); font-size: 12px; line-height: 1.6; white-space: pre-line; }
   .row { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
-  button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 12px;
-           padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s; }
+  button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 12px; min-height: 38px;
+           padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s; }
   button:hover { background: var(--selection); border-color: var(--selection); }
-  button.primary { background: var(--lime); border-color: var(--lime); color: var(--on-lime); border-radius: 16px; font-weight: 700; }
+  button.primary { background: var(--lime); border-color: var(--lime); color: var(--on-lime); border-radius: 14px; font-weight: 700; }
   button.primary:hover { filter: brightness(.96); }
   button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
-  .sim { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 14px;
-         padding: 10px 12px; background: var(--bg); border-radius: 14px; }
-  .sim input { flex: 1; min-width: 0; accent-color: var(--green); }
-  .sim .num { color: var(--ink); font-size: 14px; min-width: 32px; text-align: right; }
-  .sim button { padding: 5px 10px; }
+  .sim { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 14px;
+         padding: 8px 8px 8px 12px; background: var(--bg); border-radius: 14px; }
+  .sim input { flex: 1; min-width: 0; height: 28px; accent-color: var(--green); }
+  .sim .num { color: var(--ink); font-size: 15px; min-width: 34px; text-align: right; }
+  .notice { font-size: 13px; color: var(--muted); line-height: 1.5; }
 
-  /* 채팅방 */
-  .chat { display: flex; flex-direction: column; height: min(84vh, 780px); padding: 0; overflow: hidden; position: sticky; top: 16px; }
-  @media (max-width: 880px) { .chat { position: static; } }
-  .chat-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
-  .chat-head .title { font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
+  /* ---- 대화 */
+  .chat-wrap { height: 100%; }
+  .chat { height: 100%; display: flex; flex-direction: column; background: var(--chat-bg); }
+  .chat-head { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+  .chat-head .title { font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
   .chat-head .sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
-  .members { display: flex; margin-left: auto; }
-  .members .avatar { width: 30px; height: 30px; font-size: 15px; margin-left: -7px; border: 2px solid var(--card); position: relative; overflow: visible; }
+  .members { display: flex; margin-left: auto; padding-left: 7px; }
+  .members .avatar { width: 30px; height: 30px; font-size: 13px; margin-left: -7px; border: 2px solid var(--card); position: relative; overflow: visible; }
   .members .dot { position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--card); }
   .dot.s-dry { background: var(--red); } .dot.s-thirsty { background: var(--amber); }
   .dot.s-ok { background: var(--green); } .dot.s-soggy { background: var(--teal); } .dot.s-none { background: var(--muted); }
-  .log { flex: 1; overflow-y: auto; padding: 14px 14px 8px; background: var(--chat-bg); display: flex; flex-direction: column; }
+  .log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px 8px; display: flex; flex-direction: column; }
   .day { align-self: center; font-size: 11px; color: var(--muted); background: var(--card); border-radius: 99px;
          padding: 4px 12px; margin: 12px 0 6px; }
   .msg { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; max-width: 100%; }
   .msg.cont { margin-top: 4px; }
-  .msg[hidden] { display: none; }
   .msg.cont .avatar { visibility: hidden; height: 0; }
-  .avatar { flex: none; width: 38px; height: 38px; border-radius: 14px; display: grid; place-items: center;
-            font-size: 19px; overflow: hidden; color: #fff; }
+  .avatar { flex: none; width: 36px; height: 36px; border-radius: 13px; display: grid; place-items: center;
+            font-size: 15px; font-weight: 700; overflow: hidden; color: #fff; }
   .avatar img { width: 100%; height: 100%; object-fit: cover; }
   .msg .body { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
   .msg .who { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 4px 2px; }
   .msg .line { display: flex; align-items: flex-end; gap: 5px; max-width: 100%; }
   .bubble { padding: 9px 13px; border-radius: 4px 16px 16px 16px; background: var(--theirs); line-height: 1.5;
-            white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; max-width: min(76vw, 300px); font-size: 14px;
+            white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; max-width: min(72vw, 420px); font-size: 15px;
             box-shadow: 0 1px 1px rgba(23, 33, 29, .05); }
   .msg.cont .bubble { border-radius: 16px; }
   .time { flex: none; font-size: 10px; color: var(--muted); padding-bottom: 3px; }
@@ -129,85 +170,161 @@
   .msg.owner .line { flex-direction: row-reverse; }
   .msg.owner .bubble { background: var(--mine); color: var(--mine-ink); border-radius: 16px 4px 16px 16px; box-shadow: none; }
   .msg.owner.cont .bubble { border-radius: 16px; }
-  .typing { display: flex; gap: 4px; padding: 12px 14px; }
-  .typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
-  .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+  .typing-dots { display: flex; gap: 4px; padding: 12px 14px; }
+  .typing-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+  .typing-dots i:nth-child(2) { animation-delay: .2s; } .typing-dots i:nth-child(3) { animation-delay: .4s; }
   @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .typing i { animation: none; opacity: .6; } }
+  @media (prefers-reduced-motion: reduce) { .typing-dots i { animation: none; opacity: .6; } }
   .empty { margin: auto; text-align: center; color: var(--muted); font-size: 13px; white-space: pre-line; line-height: 1.6; }
-  .compose { display: flex; gap: 8px; align-items: flex-end; padding: 12px; border-top: 1px solid var(--line); background: var(--card); }
+  .compose { display: flex; gap: 8px; align-items: flex-end; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--card); }
+  /* 16px 이상이어야 iOS 가 입력할 때 화면을 확대하지 않는다 */
   .compose textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 120px; resize: none; padding: 11px 14px;
-                      border-radius: 16px; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
-                      font: inherit; font-size: 14px; line-height: 1.45; }
-  .compose button { height: 44px; padding: 0 18px; }
-  .chat .error { padding: 0 14px 10px; background: var(--card); }
+                      border-radius: 22px; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+                      font: inherit; font-size: 16px; line-height: 1.35; }
+  .compose button { height: 44px; padding: 0 18px; border-radius: 22px; }
+  .chat .error:not(:empty) { padding: 0 14px 8px; background: var(--card); }
 
+  @media (min-width: 880px) {
+    .chat-wrap { height: 100%; padding: 4px 24px 24px; }
+    .chat { max-width: 760px; margin: 0 auto; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); }
+    .chat-head { padding: 14px 18px; }
+    .compose { padding: 12px; }
+    .bubble { font-size: 14px; }
+  }
+
+  /* ---- 날씨 */
+  .now { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .now .num { font-size: 76px; line-height: .9; }
+  .now .label { font-size: 18px; font-weight: 700; }
+  .now .sub { color: var(--muted); font-size: 13px; margin-top: 4px; line-height: 1.5; }
+  .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin-top: 16px;
+           background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .facts div { background: var(--card); padding: 10px 12px; font-size: 12px; color: var(--muted); }
+  .facts b { display: block; margin-top: 2px; font-size: 15px; font-weight: 600; color: var(--ink); }
+  .stack { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 880px) { .stack { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stack > .wide { grid-column: 1 / -1; } }
+  .card h3 { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: var(--muted); letter-spacing: -0.01em; }
+  .days { display: grid; gap: 0; }
+  .days > div { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+                padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .days > div:first-child { border-top: 0; padding-top: 0; }
+  .days .when { font-weight: 700; }
+  .days .what { color: var(--muted); font-size: 13px; }
+  .days .temps { font-family: var(--num); font-size: 17px; font-variant-numeric: tabular-nums; }
+  .days .temps span { color: var(--muted); }
+  .hours { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  .hours::-webkit-scrollbar { display: none; }
+  .hours > div { flex: none; min-width: 64px; text-align: center; padding: 10px 6px; border-radius: 14px; background: var(--bg); font-size: 12px; color: var(--muted); }
+  .hours b { display: block; font-family: var(--num); font-size: 20px; color: var(--ink); margin: 4px 0 2px; }
+  .air { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .air > div { padding: 10px 12px; border-radius: 14px; background: var(--bg); font-size: 12px; color: var(--muted); }
+  .air b { display: block; font-size: 16px; color: var(--ink); margin-top: 2px; }
+  .air .num { font-size: 13px; color: var(--muted); }
+  .g-좋음 { color: var(--teal) !important; } .g-보통 { color: var(--green) !important; }
+  .g-나쁨 { color: var(--amber) !important; } .g-매우나쁨 { color: var(--red) !important; }
+  .source { font-size: 11px; color: var(--muted); margin-top: 12px; }
+
+  /* ---- 편집 창: 모바일에서는 아래에서 올라오는 시트 */
   dialog { border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--ink);
-           width: min(520px, calc(100vw - 32px)); padding: 22px; }
+           width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 22px; }
   dialog::backdrop { background: rgba(23, 33, 29, .4); }
+  @media (max-width: 559px) {
+    dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; border-bottom: 0;
+             max-height: 92dvh; padding: 8px 18px calc(18px + var(--safe-b)); }
+    dialog::before { content: ""; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 12px; }
+    dialog .actions { position: sticky; bottom: calc(-18px - var(--safe-b)); background: var(--card); padding: 10px 0 0; }
+  }
   dialog h2 { margin-bottom: 6px; }
   label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-top: 12px; }
-  label input, label textarea { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; border-radius: 14px;
-         border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; font-size: 14px; }
+  label input, label textarea { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; border-radius: 12px;
+         border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; font-size: 16px; }
   textarea { min-height: 60px; resize: vertical; }
-  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .notice { font-size: 13px; color: var(--muted); }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .grid3 label { font-size: 12px; }
   .error { color: var(--red); font-size: 13px; min-height: 1em; }
 </style>
 </head>
 <body>
-<header>
-  <div class="logo" aria-hidden="true">🌱</div>
-  <div>
-    <h1>PlantTalk</h1>
-    <p>식물이 직접 말해주는 스마트 화분</p>
+<div class="app">
+  <div class="brand">
+    <!-- 잎 하나 -->
+    <svg viewBox="0 0 26 26" aria-hidden="true"><path d="M5 21c0-9 5-15 16-16-.5 10-6 16-15 16" fill="currentColor" opacity=".18"/><path d="M5 21c0-9 5-15 16-16-.5 10-6 16-15 16M5 21c3-5 6-8 10-10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div>
+      <h1>PlantTalk</h1>
+      <p>식물이 직접 말해주는 스마트 화분</p>
+    </div>
   </div>
-  <div class="weather" id="weather" hidden title="바깥 날씨"></div>
-</header>
-<main>
-  <section>
-    <div class="section-head">
-      <h2>내 식물</h2>
-      <button id="add">+ 식물 추가</button>
+
+  <nav class="tabs" role="tablist" aria-label="메뉴">
+    <button class="tab" role="tab" id="tab-chat" aria-controls="panel-chat" data-tab="chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.2c-.3.2-.8 0-.8-.4V17.0A2.5 2.5 0 0 1 4 14.5z"/><path d="M8.5 9.5h7M8.5 12.5h4"/></svg>
+      대화<span class="unread num" id="unread" hidden></span>
+    </button>
+    <button class="tab" role="tab" id="tab-plants" aria-controls="panel-plants" data-tab="plants">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 14h11l-1.4 6.2a1 1 0 0 1-1 .8H8.9a1 1 0 0 1-1-.8z"/><path d="M12 14V9"/><path d="M12 9.5C12 6.5 10 4.5 6.5 4.5c0 3 2 5 5.5 5z"/><path d="M12 11c0-3 2-5 5.5-5 0 3-2 5-5.5 5z"/></svg>
+      식물
+    </button>
+    <button class="tab" role="tab" id="tab-weather" aria-controls="panel-weather" data-tab="weather">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><path d="M9 2.8v1.4M2.8 9h1.4M4.6 4.6l1 1M13.4 4.6l-1 1"/><path d="M9.5 19.5h8a3.2 3.2 0 0 0 .3-6.4 4.3 4.3 0 0 0-8.2.4 3 3 0 0 0-.1 6z"/></svg>
+      날씨
+    </button>
+  </nav>
+
+  <button class="chip" id="weather-chip" hidden aria-label="날씨 보기"></button>
+
+  <main>
+    <div class="chat-wrap" role="tabpanel" id="panel-chat" aria-labelledby="tab-chat" hidden>
+      <section class="chat">
+        <div class="chat-head">
+          <div>
+            <div class="title">우리집 식물 단톡방</div>
+            <div class="sub" id="chat-sub"></div>
+          </div>
+          <div class="members" id="members"></div>
+        </div>
+        <div class="log" id="log" aria-live="polite"></div>
+        <div class="error" id="chat-error"></div>
+        <form class="compose" id="compose">
+          <textarea id="text" rows="1" placeholder="식물들에게 말 걸기" aria-label="메시지" enterkeyhint="send"></textarea>
+          <button class="primary">전송</button>
+        </form>
+      </section>
     </div>
-    <div class="plants" id="plants"></div>
-    <p class="notice" id="unknown"></p>
-  </section>
-  <section class="card chat">
-    <div class="chat-head">
-      <div>
-        <div class="title">우리집 식물 단톡방</div>
-        <div class="sub" id="chat-sub"></div>
+
+    <section class="panel" role="tabpanel" id="panel-plants" aria-labelledby="tab-plants" hidden>
+      <div class="panel-head">
+        <h2>내 식물</h2>
+        <button id="add">식물 추가</button>
       </div>
-      <div class="members" id="members"></div>
-    </div>
-    <div class="log" id="log" aria-live="polite"></div>
-    <form class="compose" id="compose">
-      <textarea id="text" rows="1" placeholder="식물들에게 말 걸기…" aria-label="메시지"></textarea>
-      <button class="primary">전송</button>
-    </form>
-    <div class="error" id="chat-error"></div>
-  </section>
-</main>
+      <div class="plants" id="plants"></div>
+      <p class="notice" id="unknown"></p>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-weather" aria-labelledby="tab-weather" hidden>
+      <div class="panel-head"><h2 id="weather-title">바깥 날씨</h2></div>
+      <div class="stack" id="weather"><p class="notice">날씨를 불러오는 중이에요.</p></div>
+    </section>
+  </main>
+</div>
 
 <dialog id="editor">
   <form id="plant-form" method="dialog">
     <h2 id="editor-title">식물 설정</h2>
-    <label>ID (영문 소문자) <input name="id" required pattern="[a-z0-9-]{1,40}"></label>
+    <label>ID (영문 소문자) <input name="id" required pattern="[a-z0-9-]{1,40}" autocapitalize="off" autocomplete="off"></label>
     <label>이름 <input name="name" required></label>
     <label>품종 <input name="species"></label>
-    <label>센서 기기 ID (펌웨어 DEVICE_ID) <input name="deviceId"></label>
+    <label>센서 기기 ID (펌웨어 DEVICE_ID) <input name="deviceId" autocapitalize="off" autocomplete="off"></label>
     <label>성격 <textarea name="personality"></textarea></label>
     <label>말투 <textarea name="speechStyle"></textarea></label>
     <label>예시 대사 <input name="sampleLine"></label>
-    <label>아바타 이미지 URL <input name="avatarUrl"></label>
+    <label>아바타 이미지 URL <input name="avatarUrl" type="url" inputmode="url"></label>
     <div class="grid3">
-      <label>바싹 마름 &lt; % <input name="dry" type="number" min="0" max="100"></label>
-      <label>목마름 &lt; % <input name="thirsty" type="number" min="0" max="100"></label>
-      <label>과습 &gt; % <input name="soggy" type="number" min="0" max="100"></label>
+      <label>바싹 마름 &lt; % <input name="dry" type="number" min="0" max="100" inputmode="numeric"></label>
+      <label>목마름 &lt; % <input name="thirsty" type="number" min="0" max="100" inputmode="numeric"></label>
+      <label>과습 &gt; % <input name="soggy" type="number" min="0" max="100" inputmode="numeric"></label>
     </div>
     <div class="error" id="form-error"></div>
-    <div class="row" style="justify-content:space-between">
+    <div class="row actions" style="justify-content:space-between">
       <button type="button" id="delete">삭제</button>
       <span class="row" style="margin:0">
         <button type="button" id="cancel">취소</button>
@@ -262,7 +379,53 @@ function ago(iso) {
   return `${Math.round(m / 1440)}일 전`;
 }
 
-// 0~100% 값 하나를 시간 순으로 그리는 작은 선 그래프. 마우스를 올리면 그 시점의 시간과 값을 보여 준다.
+// ---- 탭
+// 주소 뒤의 #chat / #plants / #weather 로 탭을 기억한다. 새로고침하거나 링크를 공유해도 같은 탭이 열린다.
+const TABS = ["chat", "plants", "weather"];
+let currentTab = null;
+let unread = 0;
+
+function showTab(name, { focus = false } = {}) {
+  if (!TABS.includes(name)) name = "chat";
+  currentTab = name;
+  for (const t of TABS) {
+    const on = t === name;
+    const tab = document.getElementById(`tab-${t}`);
+    tab.setAttribute("aria-selected", on);
+    tab.tabIndex = on ? 0 : -1;
+    document.getElementById(`panel-${t}`).hidden = !on;
+  }
+  if (focus) document.getElementById(`tab-${name}`).focus();
+  if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
+  document.querySelector("main").scrollTop = 0;
+  if (name === "chat") {
+    setUnread(0);
+    log.scrollTop = log.scrollHeight;
+  }
+}
+
+function setUnread(n) {
+  unread = n;
+  const badge = document.getElementById("unread");
+  badge.hidden = n === 0;
+  badge.textContent = n > 99 ? "99+" : n;
+}
+
+document.querySelector(".tabs").addEventListener("click", (e) => {
+  const tab = e.target.closest("[data-tab]");
+  if (tab) showTab(tab.dataset.tab);
+});
+// 좌우 화살표로 탭 이동 (WAI-ARIA tabs 패턴)
+document.querySelector(".tabs").addEventListener("keydown", (e) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  showTab(TABS[(TABS.indexOf(currentTab) + step + TABS.length) % TABS.length], { focus: true });
+});
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+document.getElementById("weather-chip").addEventListener("click", () => showTab("weather"));
+
+// 0~100% 값 하나를 시간 순으로 그리는 작은 선 그래프. 손가락이나 마우스를 올리면 그 시점의 시간과 값을 보여 준다.
 function miniChart(history, { key, label, color }) {
   const NS = "http://www.w3.org/2000/svg";
   const svgEl = (tag, attrs) => {
@@ -292,6 +455,7 @@ function miniChart(history, { key, label, color }) {
   const tip = el("div", { class: "tip", hidden: "" });
   box.append(tip, el("div", { class: "range" }, el("span", {}, hhmm(new Date(pts[0].ts))), el("span", {}, hhmm(new Date(last.ts)))));
 
+  const hide = () => { cross.setAttribute("visibility", "hidden"); tip.hidden = true; };
   svg.addEventListener("pointermove", (e) => {
     const rect = svg.getBoundingClientRect();
     const i = Math.round(((e.clientX - rect.left) / rect.width) * (pts.length - 1));
@@ -304,7 +468,8 @@ function miniChart(history, { key, label, color }) {
     tip.textContent = `${hhmm(new Date(r.ts))} · ${Math.round(r[key])}%`;
     tip.style.left = `${Math.max(30, Math.min(rect.width - 30, (px / 100) * rect.width))}px`;
   });
-  svg.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.hidden = true; });
+  svg.addEventListener("pointerleave", hide);
+  svg.addEventListener("pointercancel", hide);  // 터치로 스크롤을 시작하면 툴팁을 닫는다
   return box;
 }
 
@@ -322,7 +487,7 @@ function renderPlants(data) {
   const box = document.getElementById("plants");
   box.replaceChildren(...plants.map((p) => {
     const r = p.latest;
-    const slider = el("input", { type: "range", min: 0, max: 100, value: r ? Math.round(r.moisture) : 50 });
+    const slider = el("input", { type: "range", min: 0, max: 100, value: r ? Math.round(r.moisture) : 50, "aria-label": `${p.name} 흙 수분 시뮬레이션` });
     const sliderValue = el("span", { class: "num" }, `${slider.value}%`);
     slider.addEventListener("input", () => (sliderValue.textContent = `${slider.value}%`));
     return el("div", { class: "card" },
@@ -341,12 +506,13 @@ function renderPlants(data) {
         el("button", { onclick: () => simulate(p.id, slider.value) }, "보내기")),
       el("div", { class: "row" }, el("button", { onclick: () => openEditor(p) }, "캐릭터 설정")));
   }));
+  if (!plants.length) box.append(el("div", { class: "no-data" }, "아직 등록한 식물이 없어요.\n'식물 추가'로 첫 화분을 등록해 보세요."));
 
   renderMembers();
 
   const unknown = Object.keys(data.unknownDevices || {});
   document.getElementById("unknown").textContent = unknown.length
-    ? `연결되지 않은 센서가 데이터를 보내고 있어요: ${unknown.join(", ")} — 식물 설정의 '센서 기기 ID'에 입력하세요.` : "";
+    ? `연결되지 않은 센서가 데이터를 보내고 있어요: ${unknown.join(", ")}. 식물 설정의 '센서 기기 ID'에 입력하세요.` : "";
 }
 
 let lastPlantsJson = "";
@@ -367,11 +533,13 @@ async function simulate(id, moisture) {
 
 function alertError(e) {
   document.getElementById("chat-error").textContent = e.message;
+  if (currentTab !== "chat") document.getElementById("unknown").textContent = e.message;
 }
 
 // ---- 채팅방
 const AVATAR_COLORS = ["#4f8a5b", "#c0763a", "#6a6fc0", "#b0507a", "#3a8a99", "#8a7a2f"];
 
+// 사진이 없으면 이름 첫 글자를 색 블록 위에 쓴다
 function avatar(plant, fallbackName) {
   const box = el("div", { class: "avatar" });
   if (plant?.avatarUrl) {
@@ -379,7 +547,7 @@ function avatar(plant, fallbackName) {
   } else {
     const i = Math.max(0, plants.findIndex((p) => p.id === plant?.id));
     box.style.background = AVATAR_COLORS[i % AVATAR_COLORS.length];
-    box.textContent = plant ? "🌿" : (fallbackName || "?").slice(0, 1);
+    box.textContent = [...(plant?.name || fallbackName || "?")][0].toUpperCase();
   }
   return box;
 }
@@ -397,8 +565,8 @@ function renderMembers() {
 
 const log = document.getElementById("log");
 const typingRow = el("div", { class: "msg", hidden: "" },
-  el("div", { class: "avatar", style: "background:var(--line)" }, "🌱"),
-  el("div", { class: "body" }, el("div", { class: "bubble typing", "aria-label": "식물들이 입력 중" }, el("i"), el("i"), el("i"))));
+  el("div", { class: "avatar", style: "background:var(--line)" }),
+  el("div", { class: "body" }, el("div", { class: "bubble typing-dots", "aria-label": "식물들이 입력 중" }, el("i"), el("i"), el("i"))));
 log.append(typingRow);
 let prevMsg = null;
 
@@ -424,11 +592,17 @@ function renderMessage(m) {
 }
 
 async function loadChat() {
+  const first = lastChatId === 0;
   const { messages, typing } = await api(`/api/chat?after=${lastChatId}`);
-  const stick = lastChatId === 0 || log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const stick = first || log.scrollHeight - log.scrollTop - log.clientHeight < 60;
   for (const m of messages) {
     lastChatId = m.id;
     renderMessage(m);
+  }
+  // 다른 탭을 보고 있을 때 식물이 말하면 대화 탭에 숫자를 띄운다
+  if (!first && currentTab !== "chat") {
+    const fromPlants = messages.filter((m) => m.role !== "owner").length;
+    if (fromPlants) setUnread(unread + fromPlants);
   }
   typingRow.hidden = !typing;
   const empty = log.querySelector(".empty");
@@ -441,13 +615,26 @@ const composeForm = document.getElementById("compose");
 const input = document.getElementById("text");
 const autosize = () => { input.style.height = "auto"; input.style.height = `${input.scrollHeight + 2}px`; };
 input.addEventListener("input", autosize);
-// Enter 로 보내고 Shift+Enter 로 줄바꿈. 한글 조합 중에 누른 Enter 는 무시한다.
+// 터치 기기에서는 Enter 가 줄바꿈이고 전송 버튼으로 보낸다.
+// 키보드가 있으면 Enter 로 보내고 Shift+Enter 로 줄바꿈. 한글 조합 중에 누른 Enter 는 무시한다.
+const touchOnly = matchMedia("(pointer: coarse)").matches;
 input.addEventListener("keydown", (e) => {
+  if (touchOnly) return;
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
     e.preventDefault();
     composeForm.requestSubmit();
   }
 });
+// 모바일에서 입력창에 들어가면 탭 막대를 숨겨 키보드 위 공간을 확보한다
+input.addEventListener("focus", () => {
+  if (touchOnly) document.body.classList.add("typing");
+  setTimeout(() => (log.scrollTop = log.scrollHeight), 250);
+});
+input.addEventListener("blur", () => document.body.classList.remove("typing"));
+// 전송 버튼을 눌러도 입력창 포커스를 유지한다. 키보드가 닫히며 탭 막대가 다시 나타나 버튼 위치가 밀리는 것을 막는다.
+// 대화 목록을 건드리면 키보드를 내린다
+log.addEventListener("pointerdown", () => { if (touchOnly && document.activeElement === input) input.blur(); });
+composeForm.querySelector("button").addEventListener("pointerdown", (e) => { if (document.activeElement === input) e.preventDefault(); });
 composeForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = input.value.trim();
@@ -479,10 +666,13 @@ function openEditor(p) {
   form.thirsty.value = p?.thresholds?.thirsty ?? 45;
   form.soggy.value = p?.thresholds?.soggy ?? 85;
   editor.showModal();
+  editor.scrollTop = 0;
 }
 
 document.getElementById("add").addEventListener("click", () => openEditor(null));
 document.getElementById("cancel").addEventListener("click", () => editor.close());
+// 시트 바깥(어두운 배경)을 누르면 닫는다
+editor.addEventListener("click", (e) => { if (e.target === editor) editor.close(); });
 document.getElementById("delete").addEventListener("click", async () => {
   if (!editingId) return;
   try { await api(`/api/plants/${editingId}`, { method: "DELETE" }); editor.close(); loadPlants(); }
@@ -503,20 +693,84 @@ form.addEventListener("submit", async (e) => {
   } catch (err) { document.getElementById("form-error").textContent = err.message; }
 });
 
-async function loadWeather() {
-  const { weather: w, forecast: f, calendar: c } = await api("/api/outdoor");
+// ---- 날씨
+const round = (v) => (v == null ? "–" : Math.round(v));
+const shortDate = (s) => {
+  const d = new Date(`${s}T00:00`);
+  return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString("ko-KR", { month: "numeric", day: "numeric", weekday: "short" });
+};
+
+function renderOutdoor({ weather: w, forecast: f, calendar: c }) {
+  const chip = document.getElementById("weather-chip");
   const box = document.getElementById("weather");
-  box.hidden = !w;
-  if (!w) return;
+  chip.hidden = !w;
+  if (!w) {
+    box.replaceChildren(el("div", { class: "card wide" },
+      el("p", { class: "notice", style: "margin:0" }, "지금은 날씨 정보를 가져오지 못했어요. 잠시 뒤에 다시 확인해 볼게요.")));
+    return;
+  }
+  chip.replaceChildren(el("span", { class: "num" }, `${round(w.temp)}°`), w.label);
+  document.getElementById("weather-title").textContent = `${w.place} 날씨`;
+
   // 오늘 최저/최고와 강수확률은 기상청 예보가 있으면 그쪽을 쓴다
   const today = f?.today ?? { min: w.today.min, max: w.today.max, rainChance: w.today.rain };
-  const parts = [`오늘 ${Math.round(today.min)}° / ${Math.round(today.max)}°`, `비 ${today.rainChance}%`];
-  if (w.air) parts.push(`미세먼지 ${w.air.pm25Grade}`);
-  const off = c?.today.holiday ?? (c?.tomorrow.holiday ? `내일 ${c.tomorrow.holiday}` : null);
-  box.replaceChildren(
-    el("span", { class: "num" }, `${Math.round(w.temp)}°`),
-    el("div", {}, el("b", {}, [w.place, w.label, off].filter(Boolean).join(" · ")), parts.join(" · ")));
-  box.title = `바깥 날씨 (Open-Meteo${f ? ", 기상청 단기예보" : ""})`;
+  const now = el("div", { class: "card wide" },
+    el("div", { class: "now" },
+      el("div", {},
+        el("div", { class: "label" }, w.label),
+        el("div", { class: "sub" }, `체감 ${round(w.feelsLike)}° · 습도 ${round(w.humidity)}%`,
+          el("br"), `${hhmm(new Date(w.time))} 기준`)),
+      el("span", { class: "num" }, `${round(w.temp)}°`)),
+    el("div", { class: "facts" },
+      el("div", {}, "오늘 최저 / 최고", el("b", { class: "num" }, `${round(today.min)}° / ${round(today.max)}°`)),
+      el("div", {}, "비 올 확률", el("b", { class: "num" }, `${round(today.rainChance)}%`)),
+      el("div", {}, "해 뜨는 시간", el("b", {}, w.today.sunrise ?? "–")),
+      el("div", {}, "해 지는 시간", el("b", {}, w.today.sunset ?? "–"))));
+
+  const dayRow = (name, base, kma) => {
+    if (!base && !kma) return null;
+    const min = kma?.min ?? base?.min, max = kma?.max ?? base?.max;
+    const rain = kma?.rainChance ?? base?.rain;
+    const what = [base?.label, rain != null ? `비 ${rain}%` : null, ...(kma?.rain ?? [])].filter(Boolean).join(" · ");
+    return el("div", {},
+      el("span", { class: "when" }, name),
+      el("span", { class: "what" }, what),
+      el("span", { class: "temps" }, el("span", {}, `${round(min)}°`), ` / ${round(max)}°`));
+  };
+  const days = el("div", { class: "card" }, el("h3", {}, "오늘과 내일"),
+    el("div", { class: "days" }, dayRow("오늘", w.today, f?.today), dayRow("내일", w.tomorrow, f?.tomorrow)));
+
+  const cards = [now, days];
+
+  if (f?.next?.length) {
+    cards.push(el("div", { class: "card" }, el("h3", {}, "앞으로 몇 시간"),
+      el("div", { class: "hours" }, ...f.next.map((h) =>
+        el("div", {}, `${h.hour}시`, el("b", {}, `${round(h.temp)}°`), h.label, el("br"), `비 ${h.rainChance}%`)))));
+  }
+
+  if (w.air) {
+    const grade = (g) => el("b", { class: g ? `g-${g}` : "" }, g ?? "–");
+    cards.push(el("div", { class: "card" }, el("h3", {}, "미세먼지"),
+      el("div", { class: "air" },
+        el("div", {}, "초미세먼지 PM2.5", grade(w.air.pm25Grade), el("span", { class: "num" }, `${round(w.air.pm25)} ㎍/㎥`)),
+        el("div", {}, "미세먼지 PM10", grade(w.air.pm10Grade), el("span", { class: "num" }, `${round(w.air.pm10)} ㎍/㎥`))),
+      w.air.tomorrow?.pm25Grade ? el("p", { class: "notice", style: "margin:10px 0 0" }, `내일 초미세먼지는 ${w.air.tomorrow.pm25Grade} 정도로 예상돼요.`) : null));
+  }
+
+  if (c) {
+    const lines = [];
+    if (c.today?.holiday) lines.push(`오늘은 ${c.today.holiday}이에요.`);
+    if (c.tomorrow?.holiday) lines.push(`내일은 ${c.tomorrow.holiday}이에요.`);
+    if (c.next && !(c.today?.holiday || c.tomorrow?.holiday)) lines.push(`다음 공휴일은 ${shortDate(c.next.date)} ${c.next.name}, ${c.next.daysUntil}일 남았어요.`);
+    if (lines.length) cards.push(el("div", { class: "card" }, el("h3", {}, "달력"), el("p", { class: "notice", style: "margin:0" }, lines.join(" "))));
+  }
+
+  box.replaceChildren(...cards,
+    el("p", { class: "source wide" }, `바깥 날씨는 Open-Meteo${f ? "와 기상청 단기예보" : ""} 기준이에요. 화분 옆에서 잰 값이 아니에요.`));
+}
+
+async function loadWeather() {
+  renderOutdoor(await api("/api/outdoor"));
 }
 
 async function tick() {
@@ -525,11 +779,13 @@ async function tick() {
     await loadChat();
   } catch (e) { console.error(e); }
 }
+
+showTab(location.hash.slice(1));
 api("/api/config").then((c) => { config = c; }).catch(() => {}).finally(() => {
   tick();
-  setInterval(tick, 2500);
-  loadWeather().catch(() => {});
-  setInterval(() => loadWeather().catch(() => {}), 5 * 60 * 1000);  // 입력 중 표시와 답장이 빨리 보이도록
+  setInterval(tick, 2500);  // 입력 중 표시와 답장이 빨리 보이도록
+  loadWeather().catch(() => renderOutdoor({}));
+  setInterval(() => loadWeather().catch(() => {}), 5 * 60 * 1000);
 });
 </script>
 </body>

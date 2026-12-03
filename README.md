@@ -25,6 +25,7 @@
 ```
 firmware/   PlatformIO (Arduino core 3.x, pioarduino) 펌웨어
 server/     Node 20+ 서버: API, 상태 해석, Claude 대사 생성, Discord 연동, 대시보드
+            (server/worker/ 는 같은 코드를 Cloudflare Workers 에서 돌리는 입구)
 ```
 
 ### 서버 흐름
@@ -45,13 +46,60 @@ npm start              # http://localhost:8787
 ```
 
 - Claude 인증에는 `.env`의 `ANTHROPIC_API_KEY`를 쓰거나, `ant auth login` 프로필을 그대로 쓸 수 있다.
-- 대시보드(`/`)에서 할 수 있는 일:
-  - 식물을 추가하고 캐릭터(성격, 말투, 예시 대사, 수분 기준치, 센서 기기 ID)를 수정한다.
-  - 슬라이더로 센서 값을 시뮬레이션한다. 하드웨어 없이도 대화를 테스트할 수 있다.
-  - 단체 채팅방에서 식물들과 대화한다.
+- 대시보드(`/`)는 휴대폰에서 쓰기 좋게 **대화 / 식물 / 날씨** 세 탭으로 나뉜다. 휴대폰에서는 탭 막대가 화면 아래에, 넓은 화면에서는 위에 있다. 주소 뒤에 `#chat`, `#plants`, `#weather`를 붙이면 그 탭이 바로 열린다.
+  - **대화**: 단체 채팅방에서 식물들과 대화한다. 다른 탭에 있을 때 식물이 말하면 탭에 숫자가 뜬다.
+  - **식물**: 식물을 추가하고 캐릭터(성격, 말투, 예시 대사, 수분 기준치, 센서 기기 ID)를 수정한다. 슬라이더로 센서 값을 시뮬레이션해 하드웨어 없이도 대화를 테스트할 수 있다.
+  - **날씨**: 식물들이 대화에 쓰는 바깥 날씨, 미세먼지, 공휴일 정보를 본다.
 - 서버를 외부에 공개한다면 `ADMIN_TOKEN`을 반드시 설정한다. 설정하지 않으면 누구나 페르소나를 바꾸고 Claude 호출(비용)을 일으킬 수 있다.
 - 데이터는 `server/data/db.json`에 저장된다. 처음 실행하면 `plants.example.json`의 Basil과 Moni가 들어간다.
 - 테스트: `npm test`
+
+### Cloudflare Workers 로 배포하기
+
+맥을 켜 두지 않아도 되도록 같은 서버를 Cloudflare Workers 에서도 돌릴 수 있다. 대시보드 파일은 Workers Assets 가, API 는 `worker/` 의 Worker 가 맡는다. 식물·측정값·채팅·날씨 캐시는 Durable Object(SQLite 저장소) 하나에 저장되고, 아침 인사는 Durable Object 알람으로 보낸다. 상태 해석, Claude 대사, 날씨 코드는 맥 서버와 같은 `src/` 모듈을 쓴다.
+
+맥 서버와 다른 점:
+
+- **BLE 수신 없음.** 센서는 Wi-Fi 로 `https://…/api/readings` 에 보내야 한다.
+- **Discord 는 보내기만.** 식물 말은 webhook 으로 채널에 올라가지만, 채널에 쓴 글은 식물에게 전달되지 않는다(Worker 는 Discord 게이트웨이에 상시 연결할 수 없다). 대화는 대시보드에서 한다.
+- **토큰이 꼭 필요하다.** `ADMIN_TOKEN`, `DEVICE_TOKEN` 이 없으면 쓰기 API 가 503 을 돌려준다. 대시보드에서 처음 글을 쓰거나 식물을 바꿀 때 `ADMIN_TOKEN` 을 한 번 물어본다.
+- 날씨 위치를 정하지 않으면 대시보드를 처음 연 곳의 도시(Cloudflare 접속 위치)를 쓴다. `wrangler.jsonc` 의 `vars` 에서 고정할 수 있다.
+- 맥 서버의 `data/db.json` 은 옮겨 가지 않는다. 처음에는 Basil 과 Moni 로 시작한다.
+
+```bash
+cd server
+npm install
+npx wrangler login                          # 브라우저에서 Cloudflare 계정 로그인
+npx wrangler secret put ADMIN_TOKEN         # 대시보드 관리자 토큰 (openssl rand -hex 16 등)
+npx wrangler secret put DEVICE_TOKEN        # 펌웨어 config.h 의 DEVICE_TOKEN 과 같은 값
+npx wrangler secret put ANTHROPIC_API_KEY
+npx wrangler secret put DISCORD_WEBHOOK_URL # 선택
+npx wrangler secret put KMA_SERVICE_KEY     # 선택, 기상청 단기예보
+npm run cf:deploy                           # https://planttalk.<계정>.workers.dev
+```
+
+- 로컬에서 먼저 보려면 `server/.dev.vars` 에 `ADMIN_TOKEN=…`, `DEVICE_TOKEN=…`, `ANTHROPIC_API_KEY=…` 를 적고 `npm run cf:dev`.
+- 펌웨어 `config.h` 의 `SERVER_URL` 을 배포 주소(https)로 바꾸고 다시 올린다.
+- 식물 목록과 채팅 기록은 읽을 때 토큰이 필요 없다. 가족만 보게 하려면 Cloudflare Zero Trust Access 로 이메일 인증을 앞에 두고, 센서가 쓰는 `/api/readings` 는 Access 에서 뺀다.
+- 무료 플랜으로 충분한 규모다(Durable Object SQLite 저장소는 무료 플랜에서도 쓸 수 있다). Claude 호출 비용은 별도.
+
+### 맥 서버를 Cloudflare Tunnel 로 공개하기
+
+BLE 나 Discord 양방향 대화가 필요하면 맥에서 서버를 그대로 돌리고, Cloudflare Tunnel 로 공개 주소만 붙인다. 공유기 포트를 열 필요가 없다.
+
+1. `brew install cloudflared`
+2. `server/.env` 에 `ADMIN_TOKEN` 을 넣고 `DEVICE_TOKEN` 을 기본값에서 바꾼다. 둘 중 하나라도 그대로면 `make tunnel` 이 시작하지 않는다.
+3. 터미널 하나에서 `make server`, 다른 터미널에서 `make tunnel`. 로그에 나오는 `https://….trycloudflare.com` 주소를 휴대폰에서 연다. 이 임시 주소는 다시 실행할 때마다 바뀐다.
+4. Cloudflare 에 등록한 도메인이 있으면 고정 주소를 쓴다.
+   ```bash
+   cloudflared tunnel login
+   cloudflared tunnel create planttalk
+   cloudflared tunnel route dns planttalk plants.example.com
+   make tunnel TUNNEL=planttalk
+   ```
+5. Wi-Fi 센서가 집 밖 서버로 보내야 한다면 펌웨어 `config.h` 의 `SERVER_URL` 을 공개 주소(https)로 바꾼다.
+
+- 식물 목록과 채팅 기록은 읽을 때 토큰이 필요 없다. 주소를 아는 사람은 볼 수 있으니, 가족만 보게 하려면 고정 도메인에 Cloudflare Zero Trust Access(이메일 인증)를 붙인다. 이때 센서가 쓰는 `/api/readings` 경로는 Access 에서 뺀다.
 
 ### BLE 수신 (Wi-Fi 없을 때, 선택)
 
@@ -67,7 +115,7 @@ npm start              # http://localhost:8787
 
 ### Discord 단체 채팅 연결 (선택)
 
-기본 채팅방은 대시보드 오른쪽의 웹 채팅이다. 메신저처럼 아바타, 시간, 입력 중 표시가 있고 Enter로 보낸다. Discord는 `.env`에 값을 넣을 때만 켜지는 부가 기능이다.
+기본 채팅방은 대시보드 **대화** 탭의 웹 채팅이다. 메신저처럼 아바타, 시간, 입력 중 표시가 있다. 키보드가 있으면 Enter로 보내고, 휴대폰에서는 전송 버튼으로 보낸다. Discord는 `.env`에 값을 넣을 때만 켜지는 부가 기능이다.
 
 1. [Discord Developer Portal](https://discord.com/developers/applications)에서 봇을 만들고 **Message Content Intent**를 켠다. 그다음 서버에 초대한다(권한: 채널 보기, 메시지 읽기).
 2. 식물들이 대화할 채널에서 **설정 → 연동 → 웹후크**를 만들고 URL을 복사한다.

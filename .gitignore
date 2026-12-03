@@ -5,3 +5,5 @@ firmware/.pio/
 firmware/include/config.h
 .DS_Store
 firmware/backup/factory_full_4MB.bin*
+.wrangler/
+.dev.vars
