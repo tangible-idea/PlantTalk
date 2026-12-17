@@ -3,6 +3,8 @@
 #   make esp-build    빌드만
 #   make esp-upload   빌드 + 업로드
 #   make esp-monitor  시리얼 로그만
+#   make ecg          심전도 펌웨어(firmware-ecg, XIAO ESP32C3) 빌드 + 업로드 + 시리얼 로그
+#   make ecg-build    심전도 펌웨어 빌드만
 #   make server       서버 실행 (BLE 수신 켬)
 #   make test         서버 테스트
 #   make tunnel       Cloudflare Tunnel 로 서버를 인터넷에 공개 (make server 와 다른 터미널에서)
@@ -14,7 +16,7 @@ FW := firmware
 CONFIG := $(FW)/include/config.h
 PORT ?= $(firstword $(wildcard /dev/cu.usbmodem*))
 
-.PHONY: esp esp-build esp-upload esp-monitor esp-port server test tunnel
+.PHONY: esp esp-build esp-upload esp-monitor esp-port ecg ecg-build ecg-upload server test tunnel
 
 esp: esp-upload esp-monitor
 
@@ -48,6 +50,30 @@ esp-monitor: esp-port
 	@sleep 2  # 업로드 직후 리셋되며 포트가 다시 잡힐 때까지 기다린다
 	@if [ -t 0 ]; then \
 		cd $(FW) && $(PIO) device monitor --port $(PORT); \
+	else \
+		echo ">> $(MONITOR_SECS)초 동안 시리얼 로그를 읽습니다"; \
+		$(dir $(PIO))python $(FW)/monitor.py $(PORT) $(MONITOR_SECS); \
+	fi
+
+# ---- 심전도 (XIAO ESP32C3 + AD8232 -> Supabase) ----
+ECG := firmware-ecg
+ECG_CONFIG := $(ECG)/include/config.h
+
+$(ECG_CONFIG):
+	cp $(ECG)/include/config.example.h $@
+	@echo ">> $@ 를 만들었습니다. Wi-Fi 와 Supabase 값을 채운 뒤 다시 실행하세요."; exit 1
+
+ecg-build: $(ECG_CONFIG)
+	cd $(ECG) && $(PIO) run
+
+ecg-upload: $(ECG_CONFIG) esp-port
+	cd $(ECG) && $(PIO) run -t upload --upload-port $(PORT) || { \
+		echo ">> 업로드 실패. BOOT 버튼을 누른 채 USB 를 다시 꽂고 make ecg 를 다시 실행하세요."; exit 1; }
+
+ecg: ecg-upload
+	@sleep 2
+	@if [ -t 0 ]; then \
+		cd $(ECG) && $(PIO) device monitor --port $(PORT); \
 	else \
 		echo ">> $(MONITOR_SECS)초 동안 시리얼 로그를 읽습니다"; \
 		$(dir $(PIO))python $(FW)/monitor.py $(PORT) $(MONITOR_SECS); \

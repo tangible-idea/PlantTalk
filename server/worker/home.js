@@ -8,6 +8,7 @@ import { createHub } from "../src/hub.js";
 import { dayInfo, describeDay, fetchHolidays } from "../src/holidays.js";
 import { describeForecast, fetchForecast, toGrid } from "../src/kma.js";
 import { dateKey, nextMorning } from "../src/morning.js";
+import { fetchSignal, signalQuery } from "../src/signal.js";
 import { createReadings, sanitizePlant, validPlantId } from "../src/readings.js";
 import { createStoreFromData } from "../src/store-core.js";
 import { describeWeather, fetchWeather } from "../src/weather.js";
@@ -198,6 +199,8 @@ export class PlantHome extends DurableObject {
   }
 
   auth(request, secret, name) {
+    // ADMIN_OPEN=1 이면 관리자 기능(대화 보내기, 식물 수정, 심전도 보기)을 토큰 없이 연다. 기기 토큰은 그대로 확인한다.
+    if (name === "ADMIN_TOKEN" && this.env.ADMIN_OPEN === "1") return null;
     if (!secret) return json({ error: `${name} 가 설정되지 않았습니다. wrangler secret put ${name} 로 넣으세요.` }, 503);
     const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     if (token !== secret) return json({ error: name === "ADMIN_TOKEN" ? "admin token required" : "invalid device token" }, 401);
@@ -222,7 +225,7 @@ export class PlantHome extends DurableObject {
     const plantPath = path.match(/^\/api\/plants\/([^/]+)(\/simulate)?$/);
 
     if (method === "GET" && path === "/api/config") {
-      return json({ adminRequired: true, owner: this.owner, messengers: this.messengers.map((m) => m.name) });
+      return json({ adminRequired: this.env.ADMIN_OPEN !== "1", owner: this.owner, messengers: this.messengers.map((m) => m.name) });
     }
     if (method === "GET" && path === "/api/plants") return json(this.readings.plantsView());
     if (method === "GET" && path === "/api/chat") {
@@ -231,6 +234,17 @@ export class PlantHome extends DurableObject {
     if (method === "GET" && path === "/api/outdoor") {
       if (!this.outdoor().weather) await this.refreshOutdoor().catch(() => {});
       return json(this.outdoorView());
+    }
+
+    // 식물 전기 신호(Supabase plant_signal_*). 관리자 기능과 같이 ADMIN_OPEN 이면 토큰 없이 연다.
+    if (method === "GET" && path === "/api/signal") {
+      const denied = admin();
+      if (denied) return denied;
+      try {
+        return json(await fetchSignal({ url: this.env.SUPABASE_URL, key: this.env.SUPABASE_SECRET_KEY, ...signalQuery(url.searchParams) }));
+      } catch (err) {
+        return json({ error: err.message }, err.status || 502);
+      }
     }
 
     // 펌웨어가 깨어날 때마다 호출한다.

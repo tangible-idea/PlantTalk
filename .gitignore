@@ -7,3 +7,5 @@ firmware/include/config.h
 firmware/backup/factory_full_4MB.bin*
 .wrangler/
 .dev.vars
+firmware-ecg/.pio/
+firmware-ecg/include/config.h

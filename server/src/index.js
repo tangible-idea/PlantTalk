@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { startBleReceiver } from "./ble.js";
 import { planReplies } from "./brain.js";
 import { createHub } from "./hub.js";
+import { fetchSignal, signalQuery } from "./signal.js";
 import { createDiscordMessenger } from "./messengers/discord.js";
 import { createHolidays } from "./holidays.js";
 import { createKma } from "./kma.js";
@@ -15,7 +16,8 @@ import { createWeather } from "./weather.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
 const DEVICE_TOKEN = process.env.DEVICE_TOKEN || "";
-const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
+// ADMIN_OPEN=1 이면 관리자 토큰을 확인하지 않는다 (Worker 의 ADMIN_OPEN 과 같음)
+const ADMIN_TOKEN = process.env.ADMIN_OPEN === "1" ? "" : process.env.ADMIN_TOKEN || "";
 const OWNER = process.env.OWNER_NAME || "주인";
 const BLE_ENABLED = process.env.BLE_ENABLED === "1";
 
@@ -109,6 +111,16 @@ app.post("/api/plants/:id/simulate", requireAdmin, (req, res) => {
 
 app.get("/api/outdoor", (req, res) => {
   res.json({ weather: weather?.current() ?? null, forecast: kma?.current() ?? null, calendar: holidays?.info() ?? null });
+});
+
+// 식물 전기 신호(Supabase plant_signal_*). .env 의 SUPABASE_URL, SUPABASE_SECRET_KEY 로 읽는다.
+app.get("/api/signal", requireAdmin, async (req, res) => {
+  try {
+    const query = signalQuery(new URL(req.url, "http://local").searchParams);
+    res.json(await fetchSignal({ url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SECRET_KEY, ...query }));
+  } catch (err) {
+    res.status(err.status || 502).json({ error: err.message });
+  }
 });
 
 app.get("/api/chat", (req, res) => {
