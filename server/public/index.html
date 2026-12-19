@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#f4f6f3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0c1311" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f6f3">
+<meta name="color-scheme" content="only light">
 <title>PlantTalk</title>
 <style>
   /* 글꼴과 색은 udo 앱(Paperlogy + Barlow Condensed, 연녹색 바탕 + 라임 포인트)을 따른다.
@@ -16,6 +16,7 @@
   @font-face { font-family: BarlowCondensed; src: url(fonts/BarlowCondensed-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: swap; }
 
   :root {
+    color-scheme: only light; /* 기기가 다크 모드여도 항상 밝은 테마 */
     --bg: #f4f6f3; --card: #ffffff; --ink: #17211d; --muted: #68756d; --line: #e1e7de;
     --green: #426b31; --lime: #cafa68; --on-lime: #17211d; --selection: #f0f7e8;
     --teal: #327d80; --amber: #916020; --warning: #fff4e3; --red: #b23a2e; --red-soft: #fdecea; --teal-soft: #e5f2f2;
@@ -25,16 +26,6 @@
     --font: Paperlogy, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
     --num: BarlowCondensed, Paperlogy, sans-serif;
     --safe-b: env(safe-area-inset-bottom, 0px);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0c1311; --card: #151d1b; --ink: #e8eee9; --muted: #93a098; --line: #26302c;
-      --green: #9bcb7e; --selection: #1d2a20;
-      --teal: #6fb9bb; --amber: #e0a85a; --warning: #2e2617; --red: #f08a7e; --red-soft: #3a1f1c; --teal-soft: #17292a;
-      --chart-moisture: #4fa85e; --chart-battery: #9273d6;
-      --chat-bg: #101816; --theirs: #1d2724;
-      --shadow: none;
-    }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -96,6 +87,15 @@
   }
 
   /* ---- 식물 전기 신호 */
+  .live-card { display: grid; grid-template-columns: minmax(140px, 240px) 1fr; gap: 16px; align-items: center; }
+  .live-face { background: #000; border-radius: 16px; aspect-ratio: 2 / 1; overflow: hidden; }
+  .live-face img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .live-mood { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+  .live-meter { height: 8px; border-radius: 4px; background: var(--bg); margin-top: 10px; overflow: hidden; }
+  .live-meter i { display: block; height: 100%; width: 0; background: var(--chart-moisture); transition: width .2s; }
+  .live-meter i.hot { background: var(--red); }
+  .live-wave { grid-column: 1 / -1; display: block; width: 100%; height: 110px; border-radius: 12px; background: var(--bg); }
+  @media (max-width: 520px) { .live-card { grid-template-columns: 1fr; } }
   .sig-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
   .sig-now { display: flex; align-items: baseline; gap: 6px; }
   .sig-now .num { font-size: 52px; line-height: 1; }
@@ -338,6 +338,15 @@
         </div>
       </div>
       <div class="stack">
+        <div class="card wide live-card" aria-live="polite">
+          <div class="live-face"><img id="live-emote" src="/emotes/sleepy.gif" alt="식물 표정"></div>
+          <div>
+            <div class="live-mood" id="live-mood">연결 중…</div>
+            <div class="meta" id="live-meta">실시간 신호에 연결하고 있어요.</div>
+            <div class="live-meter" aria-hidden="true"><i id="live-level"></i></div>
+          </div>
+          <canvas class="live-wave" id="live-wave" role="img" aria-label="최근 30초 실시간 신호"></canvas>
+        </div>
         <div class="card wide">
           <div class="sig-head">
             <div>
@@ -349,9 +358,8 @@
           <canvas class="sig-wave" id="sig-wave" role="img" aria-label="식물 전기 신호 추이"></canvas>
           <div class="sig-range"><span id="sig-from"></span><span id="sig-to"></span></div>
           <div class="sig-legend">
-            <span><i style="background:var(--chart-moisture)"></i>신호</span>
-            <span><i style="background:var(--muted)"></i>기준선</span>
-            <span><i style="background:var(--warning);height:10px"></i>감지 문턱</span>
+            <span><i style="background:var(--chart-moisture)"></i>신호 (10초 평균, 흐린 선은 원본)</span>
+            <span><i style="background:var(--muted)"></i>기준선 (약 1분)</span>
             <span><i style="background:var(--amber)"></i>반응 이벤트</span>
           </div>
           <div class="row" id="sig-retry" hidden><button id="sig-retry-btn">다시 불러오기</button></div>
@@ -462,7 +470,7 @@ function showTab(name, { focus = false } = {}) {
     setUnread(0);
     log.scrollTop = log.scrollHeight;
   }
-  if (name === "signal") startSignal(); else stopSignal();
+  if (name === "signal") { startSignal(); startLive(); } else { stopSignal(); stopLive(); }
 }
 
 function setUnread(n) {
@@ -867,12 +875,13 @@ function drawSignal() {
   for (const c of chunks) {
     const t0 = Date.parse(c.startedAt), dt = 1000 / c.sampleRate;
     if (prevEnd != null && t0 - prevEnd > 15000) pts.push(null);
-    c.samples.forEach((v, i) => pts.push({ t: t0 + i * dt, v, base: c.baseline, thr: Math.max(5 * c.noise, 30) }));
+    // 서버가 걸러낸 샘플(null)은 선을 끊는다. 0.1초 원본은 흐리게, 10초 평균은 굵게 그린다
+    c.samples.forEach((v, i) => pts.push(v == null ? null : { t: t0 + i * dt, v, mean: c.mean, base: c.baseline }));
     prevEnd = t0 + c.samples.length * dt;
   }
   const vis = pts.filter((p) => p && p.t >= start);
   if (!vis.length) return;
-  const vals = vis.flatMap((p) => [p.v, p.base - p.thr, p.base + p.thr]).sort((a, b) => a - b);
+  const vals = vis.flatMap((p) => [p.v, p.base]).sort((a, b) => a - b);
   let lo = vals[0], hi = vals.at(-1);
   if (hi - lo < 40) { const m = (hi + lo) / 2; lo = m - 20; hi = m + 20; }
   const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
@@ -888,19 +897,8 @@ function drawSignal() {
     g.fillRect(x(t0), 0, Math.max(2, x(t1) - x(t0)), H);
   }
   g.globalAlpha = 1;
-  // 감지 문턱 띠
-  g.fillStyle = cssVar("--warning");
-  g.beginPath();
   const segs = [[]];
   for (const p of pts) { if (!p) segs.push([]); else if (p.t >= start) segs.at(-1).push(p); }
-  for (const seg of segs) {
-    if (seg.length < 2) continue;
-    g.beginPath();
-    seg.forEach((p, i) => (i ? g.lineTo(x(p.t), y(p.base + p.thr)) : g.moveTo(x(p.t), y(p.base + p.thr))));
-    for (let i = seg.length - 1; i >= 0; i--) g.lineTo(x(seg[i].t), y(seg[i].base - seg[i].thr));
-    g.closePath();
-    g.fill();
-  }
   const line = (key, color, width, dash = []) => {
     g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash); g.lineJoin = "round";
     for (const seg of segs) {
@@ -912,7 +910,10 @@ function drawSignal() {
     g.setLineDash([]);
   };
   line("base", cssVar("--muted"), 1, [4, 4]);
-  line("v", cssVar("--chart-moisture"), 1.6);
+  g.globalAlpha = 0.3;
+  line("v", cssVar("--chart-moisture"), 1);
+  g.globalAlpha = 1;
+  line("mean", cssVar("--chart-moisture"), 2);
 }
 
 function eventSpark(e) {
@@ -954,12 +955,15 @@ function renderSignal() {
     if (age > SIG_STALE_MS) setState("s-none", "끊김");
     else if (recentEvent) setState("s-thirsty", "반응 감지");
     else setState("s-ok", "측정 중");
-    delta.textContent = last ? signed(last.samples.at(-1) - last.baseline) : "–";
+    delta.textContent = last ? signed(last.mean - last.baseline) : "–";
+    const f = sigData.filtered;
     const hour = events.filter((e) => Date.now() - Date.parse(e.startedAt) < 3600000).length;
     meta.textContent = [
       `기기 ${latest.deviceId}`,
       age > SIG_STALE_MS ? `마지막 수신 ${ago(latest.startedAt)}` : "10초마다 갱신",
-      last ? `흔들림 ±${last.noise.toFixed(1)}mV` : null,
+      last ? `흔들림 ±${Math.round(last.noise)}mV` : null,
+      f?.totalChunks ? `잡음 구간 ${Math.round((f.chunks / f.totalChunks) * 100)}% 걸러냄` : null,
+      latest && !chunks.length ? "이 기간에는 쓸 만한 신호가 없어요(전극 접촉 확인)" : null,
       `최근 1시간 반응 ${hour}회`,
       last && last.leadsOff > 0.5 ? `전극 떨어짐 신호 ${Math.round(last.leadsOff * 100)}%` : null,
     ].filter(Boolean).join(" · ");
@@ -1000,6 +1004,112 @@ function stopSignal() {
   sigTimer = null;
 }
 document.getElementById("sig-retry-btn").addEventListener("click", startSignal);
+
+// ---- 실시간 표정 (/api/live WebSocket, 판단은 /mood.js)
+// 표정 GIF: tangible-idea/esp32-mochi 의 extracted_emotes
+const MOOD_VIEW = {
+  calm: ["nheo_mat", "평온해요", "가만히 쉬고 있어요"],
+  touch: ["happy_2", "간지러워요!", "누가 잎을 만지고 있어요"],
+  startled: ["chong_mat", "어지러워요", "신호가 크게 튀었어요 (센 자극이거나 전극이 흔들려요)"],
+  after: ["hehe", "헤헤", "방금 누가 만졌어요"],
+  waiting: ["mac_dinh", "신호 기다리는 중", "센서와 연결됐어요. 곧 신호가 와요"],
+  offline: ["sleepy", "자는 중", "실시간 센서가 연결돼 있지 않아요"],
+  noserver: ["sleepy", "실시간 연결 안 됨", "실시간은 Cloudflare 배포 서버에서만 돼요. 다시 연결하는 중"],
+};
+const LIVE_WINDOW_MS = 30000;
+let liveWs = null, liveTracker = null, liveTimer = null, liveRetry = null, liveWanted = false;
+let liveBuf = [], liveOnline = false, liveLastAt = 0, liveResult = null, liveShown = null;
+
+async function startLive() {
+  liveWanted = true;
+  if (liveWs) return;
+  clearTimeout(liveRetry);
+  const { createMoodTracker } = await import("/mood.js");
+  liveTracker ??= createMoodTracker();
+  const q = token() ? `?token=${encodeURIComponent(token())}` : "";
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/live${q}`);
+  liveWs = ws;
+  let opened = false;
+  ws.onopen = () => { opened = true; renderLive(); };
+  ws.onmessage = (e) => {
+    let d;
+    try { d = JSON.parse(e.data); } catch { return; }
+    if (d.type === "status") { liveOnline = d.online; if (!d.online) liveBuf = []; }
+    if (d.type === "s") {
+      const dt = 1000 / (d.hz || 10);
+      d.v.forEach((v, i) => {
+        const t = d.t + i * dt;
+        liveResult = liveTracker.push(v, t);
+        liveBuf.push({ t, v, mood: liveResult.mood });
+      });
+      const end = liveBuf.at(-1).t;
+      while (liveBuf.length && liveBuf[0].t < end - LIVE_WINDOW_MS) liveBuf.shift();
+      liveLastAt = Date.now();
+    }
+    renderLive();
+  };
+  ws.onclose = () => {
+    if (liveWs === ws) liveWs = null;
+    liveOnline = false;
+    if (!opened) liveShown = null;
+    renderLive(opened ? "offline" : "noserver");
+    if (liveWanted) liveRetry = setTimeout(startLive, 3000);
+  };
+  liveTimer ??= setInterval(() => renderLive(), 500);
+}
+
+function stopLive() {
+  liveWanted = false;
+  clearTimeout(liveRetry);
+  clearInterval(liveTimer);
+  liveTimer = null;
+  const ws = liveWs;
+  liveWs = null;
+  ws?.close();
+}
+
+function renderLive(forced) {
+  const open = liveWs?.readyState === WebSocket.OPEN;
+  let mood = forced ?? (!open ? "offline" : !liveOnline ? "offline" : Date.now() - liveLastAt > 3000 || !liveResult ? "waiting" : liveResult.mood);
+  const [emote, title, desc] = MOOD_VIEW[mood];
+  if (liveShown !== emote) { document.getElementById("live-emote").src = `/emotes/${emote}.gif`; liveShown = emote; }
+  document.getElementById("live-mood").textContent = title;
+  const live = ["calm", "touch", "startled", "after"].includes(mood);
+  document.getElementById("live-meta").textContent = live ? `${desc} · 기준선 대비 ${signed(liveResult.delta)}mV` : desc;
+  const bar = document.getElementById("live-level");
+  bar.style.width = `${live ? Math.round(liveResult.level * 100) : 0}%`;
+  bar.classList.toggle("hot", mood === "startled");
+  drawLive();
+}
+
+function drawLive() {
+  const canvas = document.getElementById("live-wave");
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  const g = canvas.getContext("2d");
+  g.scale(dpr, dpr);
+  const W = rect.width, H = rect.height;
+  if (liveBuf.length < 2) return;
+  const end = liveBuf.at(-1).t, start = end - LIVE_WINDOW_MS;
+  let lo = Math.min(...liveBuf.map((p) => p.v)), hi = Math.max(...liveBuf.map((p) => p.v));
+  if (hi - lo < 400) { const m = (hi + lo) / 2; lo = m - 200; hi = m + 200; }
+  const x = (t) => ((t - start) / LIVE_WINDOW_MS) * W, y = (v) => H - 6 - ((v - lo) / (hi - lo)) * (H - 12);
+  // 만지는 중/튄 구간 배경
+  for (const p of liveBuf) {
+    if (p.mood !== "touch" && p.mood !== "startled") continue;
+    g.fillStyle = p.mood === "startled" ? cssVar("--red-soft") : cssVar("--warning");
+    g.fillRect(x(p.t) - W / 600, 0, W / 300 + 1, H);
+  }
+  g.strokeStyle = cssVar("--chart-moisture");
+  g.lineWidth = 1.6;
+  g.lineJoin = "round";
+  g.beginPath();
+  liveBuf.forEach((p, i) => (i ? g.lineTo(x(p.t), y(p.v)) : g.moveTo(x(p.t), y(p.v))));
+  g.stroke();
+}
 document.getElementById("sig-range-buttons").addEventListener("click", (e) => {
   const b = e.target.closest("[data-min]");
   if (!b) return;
@@ -1007,7 +1117,7 @@ document.getElementById("sig-range-buttons").addEventListener("click", (e) => {
   for (const x of e.currentTarget.querySelectorAll("[data-min]")) x.setAttribute("aria-pressed", x === b);
   loadSignal();
 });
-window.addEventListener("resize", () => { if (currentTab === "signal" && sigData) drawSignal(); });
+window.addEventListener("resize", () => { if (currentTab === "signal") { if (sigData) drawSignal(); drawLive(); } });
 
 async function tick() {
   try {

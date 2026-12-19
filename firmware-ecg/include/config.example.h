@@ -22,5 +22,9 @@
 #define EVENT_K 5.0f        // 평소 흔들림의 몇 배를 넘으면 이벤트인지 (작을수록 민감)
 #define EVENT_MIN_MV 30.0f  // 이보다 작은 변화는 이벤트로 보지 않는다
 
+// 실시간 그래프/표정: PlantTalk 서버(Cloudflare Worker) 주소와 서버의 DEVICE_TOKEN. 지우면 실시간 전송을 끈다
+#define LIVE_HOST "planttalk.example.workers.dev"
+#define LIVE_TOKEN "server/.env 의 DEVICE_TOKEN"
+
 // 1 이면 시리얼로 신호/기준선/문턱을 출력 (Arduino 시리얼 플로터로 확인)
 #define SERIAL_PLOT 0

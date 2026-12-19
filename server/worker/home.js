@@ -207,6 +207,58 @@ export class PlantHome extends DurableObject {
     return null;
   }
 
+  // ---- 실시간 식물 신호 (WebSocket)
+  // 기기(firmware-ecg)는 ?role=device 로 붙어 10Hz 값을 보내고, 대시보드는 viewer 로 붙어 그대로 받는다.
+  // 기기는 보는 사람이 있을 때만 보내도록 {"viewers":N} 을 알려 준다. Hibernation API 라 조용할 때는 비용이 거의 없다.
+  live(request, url) {
+    if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") return json({ error: "WebSocket 으로 연결하세요" }, 426);
+    const role = url.searchParams.get("role") === "device" ? "device" : "viewer";
+    if (role === "device") {
+      const denied = this.auth(request, this.env.DEVICE_TOKEN, "DEVICE_TOKEN");
+      if (denied) return denied;
+    } else if (this.env.ADMIN_OPEN !== "1") {
+      // 브라우저 WebSocket 은 헤더를 못 넣어서 ?token= 으로 받는다
+      if (!this.env.ADMIN_TOKEN || url.searchParams.get("token") !== this.env.ADMIN_TOKEN) return json({ error: "admin token required" }, 401);
+    }
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server, [role]);
+    server.serializeAttachment({ role, device: (url.searchParams.get("device") || "").slice(0, 32) || null });
+    this.announceLive();
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  liveSockets(tag, except) {
+    return this.ctx.getWebSockets(tag).filter((ws) => ws !== except && ws.readyState === WebSocket.OPEN);
+  }
+
+  announceLive(except) {
+    const viewers = this.liveSockets("viewer", except);
+    const devices = this.liveSockets("device", except);
+    const toDevice = JSON.stringify({ viewers: viewers.length });
+    for (const ws of devices) try { ws.send(toDevice); } catch {}
+    const status = JSON.stringify({ type: "status", device: devices[0]?.deserializeAttachment()?.device ?? null, online: devices.length > 0 });
+    for (const ws of viewers) try { ws.send(status); } catch {}
+  }
+
+  webSocketMessage(ws, message) {
+    const { role, device } = ws.deserializeAttachment() ?? {};
+    if (role !== "device" || typeof message !== "string" || message.length > 4096) return;
+    let data;
+    try { data = JSON.parse(message); } catch { return; }
+    if (data?.type !== "s" || !Array.isArray(data.v)) return;
+    const out = JSON.stringify({ type: "s", device, t: Number(data.t) || Date.now(), hz: Number(data.hz) || 10, v: data.v.slice(0, 200).map(Number) });
+    for (const v of this.liveSockets("viewer")) try { v.send(out); } catch {}
+  }
+
+  webSocketClose(ws) {
+    try { ws.close(); } catch {}
+    this.announceLive(ws);
+  }
+
+  webSocketError(ws) {
+    this.announceLive(ws);
+  }
+
   async body(request) {
     const text = await request.text();
     if (text.length > 32 * 1024) throw new Error("body too large");
@@ -235,6 +287,8 @@ export class PlantHome extends DurableObject {
       if (!this.outdoor().weather) await this.refreshOutdoor().catch(() => {});
       return json(this.outdoorView());
     }
+
+    if (path === "/api/live") return this.live(request, url);
 
     // 식물 전기 신호(Supabase plant_signal_*). 관리자 기능과 같이 ADMIN_OPEN 이면 토큰 없이 연다.
     if (method === "GET" && path === "/api/signal") {

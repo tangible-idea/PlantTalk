@@ -10,6 +10,8 @@
 //      절반 아래로 2초 돌아오면 끝. 이벤트는 시작 3초 전부터의 파형과 함께 plant_signal_events 로.
 //    - CHUNK_SECONDS 마다 신호와 통계를 묶어 plant_signal_chunks 로 (추이 그래프용).
 // 3) loop(): 큐에서 꺼내 Supabase REST 로 INSERT. 실패하면 같은 것을 다시 보낸다.
+// 4) 실시간(LIVE_HOST 를 정의했을 때): PlantTalk 서버(Cloudflare Worker)에 WebSocket 으로 붙어 있다가
+//    대시보드를 보는 사람이 있을 때만 10Hz 값을 0.3초마다 묶어 보낸다. Supabase 저장과는 따로 돈다.
 //
 // AD8232 의 LO+/LO- (전극 떨어짐)는 식물처럼 저항이 큰 대상에서 자주 켜지므로 값은 버리지 않고 비율만 기록한다.
 // 테이블: supabase/migrations/20261218000300_plant_signal.sql
@@ -19,6 +21,7 @@
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <math.h>
+#include <WebSocketsClient.h>
 #include <sys/time.h>
 #include <time.h>
 
@@ -78,6 +81,14 @@ struct Event {
 };
 
 static QueueHandle_t chunkQueue, eventQueue;
+
+// 실시간 전송용: 보는 사람이 있을 때만 샘플을 쌓는다
+struct LiveSample {
+  int64_t t;
+  int16_t v;
+};
+static QueueHandle_t liveQueue = nullptr;
+static volatile int liveViewers = 0;
 static volatile uint32_t droppedChunks = 0, droppedEvents = 0, eventCount = 0;
 
 static int64_t nowMs() {
@@ -109,6 +120,10 @@ static float baseline = NAN, noise = MIN_NOISE_MV;
 
 static void processSample(float x, bool off, int64_t t) {
   int16_t xi = (int16_t)lroundf(x);
+  if (liveQueue && liveViewers > 0) {
+    LiveSample ls{t, xi};
+    xQueueSend(liveQueue, &ls, 0);  // 가득 차면 버린다(실시간이라 늦은 값은 의미 없음)
+  }
 
   // ---- 10초 묶음
   if (chunkN == 0) {
@@ -325,6 +340,68 @@ static String eventJson(const Event& e) {
   return s;
 }
 
+// ---------------- 실시간 (WebSocket) ----------------
+#ifdef LIVE_HOST
+static WebSocketsClient ws;
+static volatile bool liveConnected = false;
+
+static void onLive(WStype_t type, uint8_t* payload, size_t len) {
+  if (type == WStype_CONNECTED) {
+    liveConnected = true;
+    Serial.println("[실시간] 서버 연결됨");
+  } else if (type == WStype_DISCONNECTED) {
+    if (liveConnected) Serial.println("[실시간] 서버 연결 끊김");
+    liveConnected = false;
+    liveViewers = 0;
+  } else if (type == WStype_TEXT) {
+    // 서버는 {"viewers":N} 으로 지금 보고 있는 대시보드 수를 알려 준다
+    const char* p = strstr((const char*)payload, "\"viewers\":");
+    if (p) {
+      int n = atoi(p + 10);
+      if (n != liveViewers) Serial.printf("[실시간] 보는 사람 %d\n", n);
+      liveViewers = n;
+      if (n == 0) xQueueReset(liveQueue);
+    }
+  }
+}
+
+static void liveTask(void*) {
+  ws.beginSSL(LIVE_HOST, 443, "/api/live?role=device&device=" DEVICE_ID);
+  ws.setExtraHeaders("Authorization: Bearer " LIVE_TOKEN);
+  ws.onEvent(onLive);
+  ws.setReconnectInterval(5000);
+  ws.enableHeartbeat(15000, 5000, 2);
+  uint32_t lastSend = 0;
+  String msg;
+  msg.reserve(512);
+  for (;;) {
+    ws.loop();
+    if (liveConnected && liveViewers > 0 && millis() - lastSend >= 300 && uxQueueMessagesWaiting(liveQueue) > 0) {
+      lastSend = millis();
+      LiveSample ls;
+      int n = 0;
+      msg = "";
+      while (n < 40 && xQueueReceive(liveQueue, &ls, 0) == pdTRUE) {
+        if (n == 0) {
+          msg += F("{\"type\":\"s\",\"hz\":");
+          msg += OUT_HZ;
+          msg += F(",\"t\":");
+          msg += String((double)ls.t, 0);
+          msg += F(",\"v\":[");
+        } else {
+          msg += ',';
+        }
+        msg += ls.v;
+        n++;
+      }
+      msg += "]}";
+      ws.sendTXT(msg);
+    }
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+#endif
+
 // ---------------- 진입점 ----------------
 void setup() {
   Serial.begin(115200);
@@ -346,6 +423,11 @@ void setup() {
   chunkQueue = xQueueCreate(60, sizeof(Chunk));  // 10분치
   eventQueue = xQueueCreate(6, sizeof(Event));
   xTaskCreate(samplerTask, "plant_sampler", 4096, nullptr, configMAX_PRIORITIES - 2, nullptr);
+#ifdef LIVE_HOST
+  liveQueue = xQueueCreate(100, sizeof(LiveSample));  // 10초치
+  xTaskCreate(liveTask, "plant_live", 8192, nullptr, 1, nullptr);
+  Serial.printf("실시간: wss://%s/api/live\n", LIVE_HOST);
+#endif
   Serial.printf("측정 시작: 1kHz -> %dHz, %d초 묶음, 이벤트 문턱 max(%.1f x 흔들림, %.0fmV)\n", OUT_HZ, CHUNK_SECONDS,
                 (float)EVENT_K, (float)EVENT_MIN_MV);
 }
