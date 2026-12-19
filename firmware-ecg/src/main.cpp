@@ -103,6 +103,10 @@ constexpr float RAIL = 2900, MIN_MV = 250, NOISE_K = 6, MIN_NOISE = 15;
 constexpr int SHORT = 5, LONG = 20;
 constexpr float STARTLED_CLIP = 0.8f, BASE_N = 100, NOISE_N = 200;
 constexpr int RELEASE_MS = 1500, CLEAR_MV = 300, CLEAR_MS = 500;
+// 평소 높이가 통째로 옮겨가도 영원히 touch 로 남지 않게: 자극 중에도 기준선이 30초로 천천히 따라가고,
+// 자극이 15초 넘게 이어지면 지금 높이를 새 평소로 확정한다(터치로 보고하지 않음). server/public/mood.js 와 같은 규칙
+constexpr float BASE_N_ACTIVE = 300;
+constexpr int SETTLE_MS = 15000;
 static float recent[LONG];
 static int n = 0, head = 0;
 static float base = NAN, noise = 40;
@@ -139,6 +143,8 @@ static void push(float v, int64_t t) {
     base += (v - base) / BASE_N;
     noise += (fabsf(v - base) - noise) / NOISE_N;
     if (noise < MIN_NOISE) noise = MIN_NOISE;
+  } else if (v < RAIL) {
+    base += (v - base) / BASE_N_ACTIVE;
   }
 
   if (now != 0) {
@@ -150,6 +156,20 @@ static void push(float v, int64_t t) {
     quietSince = -1;
     epLast = t;
     if (fabsf(delta) > epPeak) epPeak = fabsf(delta);
+    if (t - epStart >= SETTLE_MS) {
+      float okSum = 0;
+      int okN = 0;
+      for (int i = 0; i < n; i++)
+        if (recent[i] < RAIL) {
+          okSum += recent[i];
+          okN++;
+        }
+      if (okN >= LONG / 2) {  // ADC 끝에 붙어 있으면(측정 불가) 그대로 둔다
+        base = okSum / okN;
+        active = 0;
+        quietSince = -1;
+      }
+    }
   } else if (active) {
     if (quietSince < 0) quietSince = t;
     if (t - quietSince >= RELEASE_MS) {

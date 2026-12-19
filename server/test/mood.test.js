@@ -57,3 +57,33 @@ test("자극이 끝나면 ended 로 알려 주고, 분명한 터치만 isClearTo
   assert.equal(ends[1].kind, "startled");
   assert.ok(!isClearTouch(ends[1]));
 });
+
+test("평소 높이가 통째로 옮겨가면 잠깐 touch 였다가 새 평소(calm)로 받아들인다", async () => {
+  const { createMoodTracker, isClearTouch } = await import("../public/mood.js");
+  const m = createMoodTracker();
+  const moods = [], ends = [];
+  // 2026-12-20 실측처럼 1900 → 1250 으로 내려가서 그대로 머문다
+  for (let i = 0, t = 0; i < 1200; i++, t += 100) {
+    const w = ((i * 37) % 100) - 50;
+    const r = m.push((i < 300 ? 1900 : 1250) + w, t);
+    moods.push(r.mood);
+    if (r.ended) ends.push(r.ended);
+  }
+  assert.equal(at(moods, 31), "touch");
+  assert.ok(moods.slice(470).every((x) => x === "calm"), "47초 이후로는 계속 calm");
+  assert.equal(ends.length, 1);
+  assert.equal(ends[0].kind, "settled");
+  assert.ok(!isClearTouch(ends[0]));
+});
+
+test("새 평소에서도 다시 만지면 touch 로 잡는다", () => {
+  const m = createMoodTracker();
+  const moods = [];
+  for (let i = 0, t = 0; i < 1000; i++, t += 100) {
+    const w = ((i * 37) % 100) - 50;
+    const level = i < 300 ? 1900 : 1250;
+    moods.push(m.push((i >= 800 && i < 830 ? level + 600 : level) + w, t).mood);
+  }
+  assert.equal(at(moods, 79), "calm");
+  assert.equal(at(moods, 81), "touch");
+});
