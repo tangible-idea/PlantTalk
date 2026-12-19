@@ -11,7 +11,8 @@
 //   D2  GPIO2   버튼 (active low, deep sleep 깨우기)
 //   D3  GPIO21  정전용량 센서 구동용 200kHz PWM
 //   D8  GPIO19  초록 LED / D9 GPIO20 빨강 LED / D10 GPIO18 노랑 LED
-//   GPIO14      센서 전원 enable
+//   GPIO3       RF 스위치 전원 (LOW = 켜짐)
+//   GPIO14      안테나 선택 (HIGH = 외장/U.FL 안테나). factory 펌웨어도 부팅 시 3=LOW, 14=HIGH.
 //
 // 버튼: 1번 누르면 즉시 측정/전송, 3번 연속 누르면 보정(calibration) 모드.
 
@@ -54,7 +55,8 @@ constexpr int PIN_BATTERY = 0;
 constexpr int PIN_SOIL = 1;
 constexpr int PIN_BUTTON = 2;
 constexpr int PIN_PWM = 21;
-constexpr int PIN_SENSOR_POWER = 14;
+constexpr int PIN_RF_SWITCH_EN = 3;
+constexpr int PIN_ANTENNA_SELECT = 14;
 constexpr int PIN_LED_GREEN = 19;
 constexpr int PIN_LED_RED = 20;
 constexpr int PIN_LED_YELLOW = 18;
@@ -110,15 +112,22 @@ void blink(int pin, int times, int onMs, int offMs) {
 
 void sensorPower(bool on) {
   if (on) {
-    digitalWrite(PIN_SENSOR_POWER, HIGH);
     ledcAttach(PIN_PWM, PWM_FREQ, PWM_BITS);
     ledcWrite(PIN_PWM, PWM_DUTY);
     delay(100);  // 센서 출력 안정화
   } else {
     ledcWrite(PIN_PWM, 0);
     ledcDetach(PIN_PWM);
-    digitalWrite(PIN_SENSOR_POWER, LOW);
   }
+}
+
+// Seeed factory 펌웨어와 같은 안테나 설정. Wi-Fi 를 켜기 전에 호출한다.
+void selectExternalAntenna() {
+  pinMode(PIN_RF_SWITCH_EN, OUTPUT);
+  digitalWrite(PIN_RF_SWITCH_EN, LOW);
+  delay(100);
+  pinMode(PIN_ANTENNA_SELECT, OUTPUT);
+  digitalWrite(PIN_ANTENNA_SELECT, HIGH);
 }
 
 float readVolts(int pin, int samples) {
@@ -390,8 +399,8 @@ void setup() {
   pinMode(PIN_LED_GREEN, OUTPUT);
   pinMode(PIN_LED_RED, OUTPUT);
   pinMode(PIN_LED_YELLOW, OUTPUT);
-  pinMode(PIN_SENSOR_POWER, OUTPUT);
   pinMode(PIN_BUTTON, INPUT_PULLUP);
+  selectExternalAntenna();
   allLedsOff();
   analogReadResolution(12);
   analogSetAttenuation(ADC_11db);
@@ -413,7 +422,11 @@ void setup() {
   uint32_t sleepSec = 0;
 #if USE_WIFI
   if (connectWifi()) {
-    sleepSec = upload(r, wakeReasonName(cause));
+    // Wi-Fi 연결 직후 첫 TCP 연결이 실패(-1)하는 경우가 있어 몇 번 다시 시도한다.
+    for (int attempt = 0; attempt < 3 && sleepSec == 0; attempt++) {
+      if (attempt > 0) delay(1000);
+      sleepSec = upload(r, wakeReasonName(cause));
+    }
   } else {
     Serial.println("[wifi] connect timeout");
   }
