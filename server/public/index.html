@@ -261,9 +261,63 @@
   .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .grid3 label { font-size: 12px; }
   .error { color: var(--red); font-size: 13px; min-height: 1em; }
+  /* ---- 잠금 화면: 비밀번호를 맞히기 전에는 사이트 전체를 가린다 */
+  .lock { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+          background: var(--bg); padding: 24px; }
+  html:not(.locked) .lock { display: none; }
+  html.locked .app { visibility: hidden; }
+  .lock form { width: min(320px, 100%); background: var(--card); border: 1px solid var(--line);
+               border-radius: 20px; box-shadow: var(--shadow); padding: 28px 24px; text-align: center; }
+  .lock svg { width: 40px; height: 40px; color: var(--green); }
+  .lock h2 { margin: 8px 0 4px; font-size: 20px; }
+  .lock p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  .lock input { width: 100%; font: inherit; font-family: var(--num); font-size: 28px; letter-spacing: .4em;
+                text-align: center; padding: 10px 0 10px .4em; border: 1px solid var(--line); border-radius: 12px;
+                background: var(--bg); color: var(--ink); outline: none; }
+  .lock input:focus { border-color: var(--green); }
+  .lock .err { color: var(--red); font-size: 13px; min-height: 18px; margin-top: 10px; }
+  .lock button { margin-top: 6px; width: 100%; font: inherit; font-weight: 700; padding: 12px; border: 0;
+                 border-radius: 12px; background: var(--lime); color: var(--on-lime); cursor: pointer; }
+  .lock.shake form { animation: lock-shake .35s; }
+  @keyframes lock-shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
 </style>
+<script>
+  // 깜빡임 없이 처음부터 잠근다. 맞히면 이 탭(세션) 동안은 열려 있다.
+  try { if (sessionStorage.getItem("planttalk-unlocked") !== "1") document.documentElement.classList.add("locked"); }
+  catch { document.documentElement.classList.add("locked"); }
+</script>
 </head>
 <body>
+<div class="lock" id="lock">
+  <form id="lock-form" autocomplete="off">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><path d="M5 21c0-9 5-15 16-16-.5 10-6 16-15 16" fill="currentColor" opacity=".18"/><path d="M5 21c0-9 5-15 16-16-.5 10-6 16-15 16M5 21c3-5 6-8 10-10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h2>PlantTalk</h2>
+    <p>비밀번호를 입력하세요</p>
+    <input id="lock-input" type="password" inputmode="numeric" maxlength="8" aria-label="비밀번호">
+    <div class="err" id="lock-err"></div>
+    <button type="submit">열기</button>
+  </form>
+</div>
+<script>
+  (() => {
+    const lock = document.getElementById("lock");
+    const input = document.getElementById("lock-input");
+    const err = document.getElementById("lock-err");
+    if (document.documentElement.classList.contains("locked")) input.focus();
+    document.getElementById("lock-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (input.value === "1212") {
+        try { sessionStorage.setItem("planttalk-unlocked", "1"); } catch {}
+        document.documentElement.classList.remove("locked");
+        return;
+      }
+      err.textContent = "비밀번호가 틀렸어요";
+      input.value = "";
+      lock.classList.remove("shake"); void lock.offsetWidth; lock.classList.add("shake");
+      input.focus();
+    });
+  })();
+</script>
 <div class="app">
   <div class="brand">
     <!-- 잎 하나 -->
@@ -1009,7 +1063,7 @@ document.getElementById("sig-retry-btn").addEventListener("click", startSignal);
 // 표정 GIF: tangible-idea/esp32-mochi 의 extracted_emotes
 const MOOD_VIEW = {
   calm: ["nheo_mat", "평온해요", "가만히 쉬고 있어요"],
-  touch: ["happy_2", "간지러워요!", "누가 잎을 만지고 있어요"],
+  touch: ["happy_2", "간지러워요!", "식물이 자극을 느끼고 있는 상태에요"],
   startled: ["chong_mat", "어지러워요", "신호가 크게 튀었어요 (센 자극이거나 전극이 흔들려요)"],
   after: ["hehe", "헤헤", "방금 누가 만졌어요"],
   waiting: ["mac_dinh", "신호 기다리는 중", "센서와 연결됐어요. 곧 신호가 와요"],
