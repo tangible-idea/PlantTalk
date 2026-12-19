@@ -38,3 +38,22 @@ test("ADC 끝에 오래 붙으면 startled, 기준선은 끌려가지 않는다"
   assert.equal(at(m, 35.9), "startled");
   assert.equal(at(m, 45.9), "calm");
 });
+
+test("자극이 끝나면 ended 로 알려 주고, 분명한 터치만 isClearTouch", async () => {
+  const { createMoodTracker, isClearTouch } = await import("../public/mood.js");
+  const m = createMoodTracker();
+  const ends = [];
+  let t = 0, i = 0;
+  for (const [kind, sec] of [["calm", 30], ["touch", 3], ["calm", 10], ["rail", 6], ["calm", 10]]) {
+    for (let k = 0; k < sec * 10; k++, i++, t += 100) {
+      const w = ((i * 37) % 100) - 50;
+      const r = m.push(kind === "touch" ? 2500 + w : kind === "rail" ? 2926 : 1900 + w, t);
+      if (r.ended) ends.push(r.ended);
+    }
+  }
+  assert.equal(ends.length, 2);
+  assert.equal(ends[0].kind, "touch");
+  assert.ok(isClearTouch(ends[0]));
+  assert.equal(ends[1].kind, "startled");
+  assert.ok(!isClearTouch(ends[1]));
+});

@@ -27,7 +27,9 @@
     // "1" 이면 관리자 토큰 없이 누구나 대화 보내기, 식물 수정, 심전도 보기를 할 수 있다(Claude 호출 비용 주의). 잠그려면 "0"
     "ADMIN_OPEN": "1",
     // 식물 신호 탭이 읽는 Supabase 프로젝트. 읽기 키는 secret 으로: npx wrangler secret put SUPABASE_SECRET_KEY
-    "SUPABASE_URL": "https://mgxpjbswohbcnfdghwat.supabase.co"
+    "SUPABASE_URL": "https://mgxpjbswohbcnfdghwat.supabase.co",
+    // 잎 전극(firmware-ecg)이 붙은 식물 id. 분명한 터치가 오고 직전 10분 동안 터치가 없었으면 이 식물이 먼저 말을 건다
+    "SIGNAL_PLANT": "basil"
     // 날씨 위치를 고정하려면: "WEATHER_PLACE": "강남구", "WEATHER_LAT": "37.4979", "WEATHER_LON": "127.0276"
     // 비워 두면 대시보드를 처음 연 곳의 도시(Cloudflare 접속 위치)를 쓰고, 그것도 없으면 서울.
   },

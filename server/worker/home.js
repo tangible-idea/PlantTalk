@@ -9,6 +9,7 @@ import { dayInfo, describeDay, fetchHolidays } from "../src/holidays.js";
 import { describeForecast, fetchForecast, toGrid } from "../src/kma.js";
 import { dateKey, nextMorning } from "../src/morning.js";
 import { fetchSignal, signalQuery } from "../src/signal.js";
+import { judgeTouch, touchedPlant } from "../src/touch.js";
 import { createReadings, sanitizePlant, validPlantId } from "../src/readings.js";
 import { createStoreFromData } from "../src/store-core.js";
 import { describeWeather, fetchWeather } from "../src/weather.js";
@@ -245,9 +246,21 @@ export class PlantHome extends DurableObject {
     if (role !== "device" || typeof message !== "string" || message.length > 4096) return;
     let data;
     try { data = JSON.parse(message); } catch { return; }
+    if (data?.type === "touch") return this.onTouch(device, data);
     if (data?.type !== "s" || !Array.isArray(data.v)) return;
     const out = JSON.stringify({ type: "s", device, t: Number(data.t) || Date.now(), hz: Number(data.hz) || 10, v: data.v.slice(0, 200).map(Number) });
     for (const v of this.liveSockets("viewer")) try { v.send(out); } catch {}
+  }
+
+  // 잎을 분명하게 만졌다: 직전 10분 동안 터치가 없었으면 그 식물이 채팅으로 먼저 말을 건다
+  async onTouch(device, report) {
+    const last = (await this.ctx.storage.get("lastTouchAt")) ?? 0;
+    const touch = judgeTouch(report, last);
+    if (!touch) return;
+    await this.ctx.storage.put("lastTouchAt", touch.at);
+    const plant = touchedPlant(this.store, this.env.SIGNAL_PLANT, device);
+    console.log(`[touch] ${device} ${touch.peakMv}mV ${touch.durationMs}ms -> ${touch.speak ? `${plant?.id} 말 걸기` : "10분 안이라 조용히"}`);
+    if (touch.speak && plant) await this.hub.touched(plant, touch);
   }
 
   webSocketClose(ws) {

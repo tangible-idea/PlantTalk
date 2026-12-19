@@ -67,6 +67,11 @@ export function createHub({ store, planReplies, messengers, context = () => null
       return enqueue(() => speak({ type: "morning" }));
     },
 
+    // 잎 전극이 분명한 터치를 감지했을 때 (worker/home.js 가 10분에 한 번까지만 부른다)
+    touched(plant, { peakMv, durationMs }) {
+      return enqueue(() => speak({ type: "touch", plantId: plant.id, peakMv, durationMs }));
+    },
+
     sensorEvents(plant, events) {
       return enqueue(() => speak({ type: "sensor", plantId: plant.id, events }));
     },

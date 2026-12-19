@@ -23,6 +23,10 @@ const NOISE_N = RATE_HZ * 20;
 const MIN_NOISE = 15;
 const RELEASE_MS = 1500;         // 이만큼 조용해야 자극이 끝난 것으로 본다
 const AFTER_MS = 3000;           // 여운 표정 길이
+// "분명한 터치": 한 번의 자극이 끝났을 때 startled 없이 이만큼 크고 길었으면 (펌웨어 firmware-ecg 도 같은 값)
+export const CLEAR_TOUCH_MV = 300;
+export const CLEAR_TOUCH_MS = 500;
+export const isClearTouch = (ep) => ep.kind === "touch" && ep.peak >= CLEAR_TOUCH_MV && ep.ms >= CLEAR_TOUCH_MS;
 
 export function createMoodTracker() {
   let baseline = null;
@@ -31,6 +35,7 @@ export function createMoodTracker() {
   let active = null;             // "touch" | "startled" | null
   let quietSince = null;
   let afterUntil = -Infinity;
+  let ep = null;                 // 진행 중인 자극 { start, last, peak }
 
   return {
     push(v, t) {
@@ -59,12 +64,18 @@ export function createMoodTracker() {
       }
 
       // 자극 중에는 더 센 쪽으로만 바로 바뀌고, 끝은 RELEASE_MS 동안 조용해야 인정한다
+      // ended: 자극 하나가 끝난 순간에만 { kind, peak(mV), ms } 를 함께 돌려준다
+      let ended = null;
       if (now !== "calm") {
+        if (!active) ep = { start: t, last: t, peak: 0 };
         if (active !== "startled" || now === "startled") active = now;
         quietSince = null;
+        ep.last = t;
+        ep.peak = Math.max(ep.peak, Math.abs(delta));
       } else if (active) {
         quietSince ??= t;
         if (t - quietSince >= RELEASE_MS) {
+          ended = { kind: active, peak: Math.round(ep.peak), ms: ep.last - ep.start + 1000 / RATE_HZ };
           active = null;
           quietSince = null;
           afterUntil = t + AFTER_MS;
@@ -73,7 +84,7 @@ export function createMoodTracker() {
 
       const mood = active ?? (t < afterUntil ? "after" : "calm");
       const level = mood === "startled" ? 1 : Math.min(1, Math.abs(delta) / 1000);
-      return { mood, level, delta: Math.round(delta), baseline: Math.round(baseline) };
+      return { mood, level, delta: Math.round(delta), baseline: Math.round(baseline), ended };
     },
   };
 }

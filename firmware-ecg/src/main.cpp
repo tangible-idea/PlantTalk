@@ -89,6 +89,81 @@ struct LiveSample {
 };
 static QueueHandle_t liveQueue = nullptr;
 static volatile int liveViewers = 0;
+
+// 분명한 터치(서버가 채팅으로 먼저 말을 걸 때 씀). 판단은 server/public/mood.js 와 같은 규칙
+struct TouchReport {
+  int64_t t;
+  int32_t ms;
+  int16_t peak;
+};
+static QueueHandle_t touchQueue = nullptr;
+
+namespace touch {
+constexpr float RAIL = 2900, MIN_MV = 250, NOISE_K = 6, MIN_NOISE = 15;
+constexpr int SHORT = 5, LONG = 20;
+constexpr float STARTLED_CLIP = 0.8f, BASE_N = 100, NOISE_N = 200;
+constexpr int RELEASE_MS = 1500, CLEAR_MV = 300, CLEAR_MS = 500;
+static float recent[LONG];
+static int n = 0, head = 0;
+static float base = NAN, noise = 40;
+static int active = 0;  // 0 없음, 1 touch, 2 startled
+static int64_t quietSince = -1, epStart = 0, epLast = 0;
+static float epPeak = 0;
+
+static void push(float v, int64_t t) {
+  recent[head] = v;
+  head = (head + 1) % LONG;
+  if (n < LONG) n++;
+  if (isnan(base)) {
+    if (v < RAIL) base = v;
+    return;
+  }
+  float sum = 0;
+  bool shortClip = false;
+  int ns = n < SHORT ? n : SHORT;
+  for (int i = 1; i <= ns; i++) {
+    float x = recent[(head - i + LONG) % LONG];
+    sum += x;
+    if (x >= RAIL) shortClip = true;
+  }
+  float delta = sum / ns - base;
+  int clipped = 0;
+  for (int i = 0; i < n; i++) if (recent[i] >= RAIL) clipped++;
+  float thr = fmaxf(MIN_MV, NOISE_K * noise);
+
+  int now = 0;
+  if (n >= LONG / 2 && clipped >= STARTLED_CLIP * n) now = 2;
+  else if (fabsf(delta) > thr || shortClip) now = 1;
+
+  if (now == 0) {
+    base += (v - base) / BASE_N;
+    noise += (fabsf(v - base) - noise) / NOISE_N;
+    if (noise < MIN_NOISE) noise = MIN_NOISE;
+  }
+
+  if (now != 0) {
+    if (!active) {
+      epStart = t;
+      epPeak = 0;
+    }
+    if (active != 2 || now == 2) active = now;
+    quietSince = -1;
+    epLast = t;
+    if (fabsf(delta) > epPeak) epPeak = fabsf(delta);
+  } else if (active) {
+    if (quietSince < 0) quietSince = t;
+    if (t - quietSince >= RELEASE_MS) {
+      int32_t ms = (int32_t)(epLast - epStart) + BLOCK_MS;
+      if (active == 1 && epPeak >= CLEAR_MV && ms >= CLEAR_MS && touchQueue) {
+        TouchReport r{epStart, ms, (int16_t)lroundf(epPeak)};
+        xQueueSend(touchQueue, &r, 0);
+      }
+      active = 0;
+      quietSince = -1;
+    }
+  }
+}
+}  // namespace touch
 static volatile uint32_t droppedChunks = 0, droppedEvents = 0, eventCount = 0;
 
 static int64_t nowMs() {
@@ -120,6 +195,7 @@ static float baseline = NAN, noise = MIN_NOISE_MV;
 
 static void processSample(float x, bool off, int64_t t) {
   int16_t xi = (int16_t)lroundf(x);
+  touch::push(x, t);
   if (liveQueue && liveViewers > 0) {
     LiveSample ls{t, xi};
     xQueueSend(liveQueue, &ls, 0);  // 가득 차면 버린다(실시간이라 늦은 값은 의미 없음)
@@ -376,6 +452,18 @@ static void liveTask(void*) {
   msg.reserve(512);
   for (;;) {
     ws.loop();
+    TouchReport tr;
+    if (liveConnected && xQueueReceive(touchQueue, &tr, 0) == pdTRUE) {
+      String m = F("{\"type\":\"touch\",\"t\":");
+      m += String((double)tr.t, 0);
+      m += F(",\"ms\":");
+      m += tr.ms;
+      m += F(",\"peak\":");
+      m += tr.peak;
+      m += '}';
+      ws.sendTXT(m);
+      Serial.printf("[터치] %dmV, %.1f초\n", tr.peak, tr.ms / 1000.0f);
+    }
     if (liveConnected && liveViewers > 0 && millis() - lastSend >= 300 && uxQueueMessagesWaiting(liveQueue) > 0) {
       lastSend = millis();
       LiveSample ls;
@@ -425,6 +513,7 @@ void setup() {
   xTaskCreate(samplerTask, "plant_sampler", 4096, nullptr, configMAX_PRIORITIES - 2, nullptr);
 #ifdef LIVE_HOST
   liveQueue = xQueueCreate(100, sizeof(LiveSample));  // 10초치
+  touchQueue = xQueueCreate(4, sizeof(TouchReport));
   xTaskCreate(liveTask, "plant_live", 8192, nullptr, 1, nullptr);
   Serial.printf("실시간: wss://%s/api/live\n", LIVE_HOST);
 #endif
