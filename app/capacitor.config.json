@@ -1,0 +1,36 @@
+{
+  "appId": "com.planttalk.app",
+  "appName": "PlantTalk",
+  "webDir": "www",
+  "server": {
+    "url": "https://planttalk.mark-tangible.workers.dev",
+    "errorPath": "offline.html"
+  },
+  "appendUserAgent": "PlantTalkApp",
+  "backgroundColor": "#f4f6f3",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover",
+      "style": "LIGHT"
+    },
+    "Keyboard": {
+      "resize": "native",
+      "style": "LIGHT",
+      "resizeOnFullScreen": true
+    },
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "launchAutoHide": true,
+      "backgroundColor": "#f4f6f3",
+      "showSpinner": false
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "planttalk-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "PlantTalk 모바일 앱 (Capacitor 로 배포된 웹을 감싼다)",
+  "scripts": {
+    "sync": "cap sync",
+    "ios": "cap run ios",
+    "android": "cap run android",
+    "open:ios": "cap open ios",
+    "open:android": "cap open android",
+    "assets": "capacitor-assets generate --ios --android --iconBackgroundColor '#f4f6f3' --splashBackgroundColor '#f4f6f3'"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/keyboard": "^9.0.0",
+    "@capacitor/splash-screen": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.1"
+  }
+}

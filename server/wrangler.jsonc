@@ -1,5 +1,5 @@
 // Cloudflare Workers 배포 설정. README "Cloudflare Workers 로 배포하기" 참고.
-// 비밀 값(ADMIN_TOKEN, DEVICE_TOKEN, ANTHROPIC_API_KEY, 선택: DISCORD_WEBHOOK_URL, KMA_SERVICE_KEY, SUPABASE_SECRET_KEY)은
+// 비밀 값(ADMIN_TOKEN, DEVICE_TOKEN, POE_API_KEY(없으면 ANTHROPIC_API_KEY), 선택: DISCORD_WEBHOOK_URL, KMA_SERVICE_KEY, SUPABASE_SECRET_KEY)은
 // 여기에 적지 말고 `npx wrangler secret put 이름` 으로 넣는다.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -19,7 +19,9 @@
   "vars": {
     "OWNER_NAME": "주인",
     "CHAT_LANGUAGE": "한국어",
-    "CLAUDE_MODEL": "claude-opus-5-5",
+    "CLAUDE_MODEL": "claude-sonnet-5-5",
+    // POE_API_KEY secret 이 있으면 Poe 로 이 모델을 부른다
+    "POE_MODEL": "claude-sonnet-5.6",
     // 아침 인사 시각과 공휴일 날짜를 이 시간대로 계산한다
     "TIMEZONE": "Asia/Seoul",
     "HOLIDAY_COUNTRY": "KR",

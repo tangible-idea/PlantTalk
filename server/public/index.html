@@ -25,7 +25,11 @@
     --shadow: 0 1px 2px rgba(23, 33, 29, .04), 0 8px 24px rgba(23, 33, 29, .04);
     --font: Paperlogy, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
     --num: BarlowCondensed, Paperlogy, sans-serif;
-    --safe-b: env(safe-area-inset-bottom, 0px);
+    /* 노치·상태바·홈 표시줄을 피한다. 앱(Capacitor, Android)은 --safe-area-inset-* 를 넣어 주고 브라우저·iOS 는 env() */
+    --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    --safe-l: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+    --safe-r: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -33,27 +37,33 @@
          letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
   .num { font-family: var(--num); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; }
   [hidden] { display: none !important; }
+  html.native, html.native body { overscroll-behavior: none; }
+  html.native body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  html.native .bubble, html.native input, html.native textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  html.native img { -webkit-user-drag: none; }
 
   /* ---- 앱 뼈대
      모바일: 위에 이름 막대, 가운데 탭 내용, 아래에 탭 막대.
      넓은 화면: 위 한 줄에 이름 · 탭 · 날씨, 아래에 탭 내용. */
   .app { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) auto;
          grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "brand chip" "main main" "tabs tabs"; }
-  .brand { grid-area: brand; display: flex; align-items: center; gap: 9px; padding: 12px 16px 10px; min-width: 0; }
+  .brand { grid-area: brand; display: flex; align-items: center; gap: 9px; min-width: 0;
+           padding: calc(12px + var(--safe-t)) 16px 10px calc(16px + var(--safe-l)); }
   .brand svg { flex: none; width: 26px; height: 26px; color: var(--green); }
   .brand h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.03em; }
   .brand p { margin: 0; color: var(--muted); font-size: 12px; display: none; }
-  .chip { grid-area: chip; align-self: center; margin-right: 12px; display: flex; align-items: center; gap: 6px;
+  .chip { grid-area: chip; align-self: center; margin: var(--safe-t) calc(12px + var(--safe-r)) 0 0; display: flex; align-items: center; gap: 6px;
           border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 99px;
           padding: 5px 12px 5px 10px; font-size: 12px; font-weight: 500; }
   .chip .num { font-size: 18px; color: var(--ink); line-height: 1; }
-  main { grid-area: main; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  main { grid-area: main; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+         padding-left: var(--safe-l); padding-right: var(--safe-r); }
   .panel { padding: 4px 16px 24px; }
   .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 6px 0 12px; }
   h2 { font-size: 17px; font-weight: 700; margin: 0; letter-spacing: -0.02em; }
 
   .tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card);
-          border-top: 1px solid var(--line); padding: 0 8px var(--safe-b); }
+          border-top: 1px solid var(--line); padding: 0 calc(8px + var(--safe-r)) var(--safe-b) calc(8px + var(--safe-l)); }
   .tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
          height: 58px; border: 0; border-radius: 0; background: none; color: var(--muted);
          font-size: 11px; font-weight: 600; padding: 0; }
@@ -71,10 +81,10 @@
   @media (min-width: 880px) {
     .app { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
            grid-template-areas: "brand tabs chip" "main main main"; border-bottom: 0; }
-    .brand { padding: 18px 24px 14px; }
+    .brand { padding: calc(18px + var(--safe-t)) 24px 14px calc(24px + var(--safe-l)); }
     .brand p { display: block; }
     .brand h1 { font-size: 20px; }
-    .chip { justify-self: end; margin-right: 24px; }
+    .chip { justify-self: end; margin-right: calc(24px + var(--safe-r)); }
     .tabs { align-self: center; display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 16px; }
     .tab { flex-direction: row; gap: 7px; height: 38px; padding: 0 16px; border-radius: 12px; font-size: 14px; }
     .tab svg { width: 19px; height: 19px; }
@@ -86,7 +96,7 @@
     .panel { max-width: 1040px; margin: 0 auto; padding: 8px 24px 32px; }
   }
 
-  /* ---- 식물 전기 신호 */
+  /* ---- 식물 신호분석 */
   .live-card { display: grid; grid-template-columns: minmax(140px, 240px) 1fr; gap: 16px; align-items: center; }
   .live-face { background: #000; border-radius: 16px; aspect-ratio: 2 / 1; overflow: hidden; }
   .live-face img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
@@ -201,6 +211,8 @@
                       border-radius: 22px; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
                       font: inherit; font-size: 16px; line-height: 1.35; }
   .compose button { height: 44px; padding: 0 18px; border-radius: 22px; }
+  /* 탭 막대를 접은 동안(키보드 입력 중)은 입력창이 맨 아래가 된다 */
+  body.typing .compose { padding-left: calc(10px + var(--safe-l)); padding-right: calc(10px + var(--safe-r)); }
   .chat .error:not(:empty) { padding: 0 14px 8px; background: var(--card); }
 
   @media (min-width: 880px) {
@@ -262,8 +274,8 @@
   .grid3 label { font-size: 12px; }
   .error { color: var(--red); font-size: 13px; min-height: 1em; }
   /* ---- 잠금 화면: 비밀번호를 맞히기 전에는 사이트 전체를 가린다 */
-  .lock { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
-          background: var(--bg); padding: 24px; }
+  .lock { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg);
+          padding: calc(24px + var(--safe-t)) calc(24px + var(--safe-r)) calc(24px + var(--safe-b)) calc(24px + var(--safe-l)); }
   html:not(.locked) .lock { display: none; }
   html.locked .app { visibility: hidden; }
   .lock form { width: min(320px, 100%); background: var(--card); border: 1px solid var(--line);
@@ -282,6 +294,8 @@
   @keyframes lock-shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
 </style>
 <script>
+  // 휴대폰 앱(app/, Capacitor) 안에서 열렸는지
+  if (window.Capacitor?.isNativePlatform?.() || /PlantTalkApp/.test(navigator.userAgent)) document.documentElement.classList.add("native");
   // 깜빡임 없이 처음부터 잠근다. 맞히면 이 탭(세션) 동안은 열려 있다.
   try { if (sessionStorage.getItem("planttalk-unlocked") !== "1") document.documentElement.classList.add("locked"); }
   catch { document.documentElement.classList.add("locked"); }
@@ -384,7 +398,7 @@
 
     <section class="panel" role="tabpanel" id="panel-signal" aria-labelledby="tab-signal" hidden>
       <div class="panel-head">
-        <h2>식물 전기 신호</h2>
+        <h2>식물 신호분석</h2>
         <div class="seg" role="group" aria-label="기간" id="sig-range-buttons">
           <button type="button" data-min="10" aria-pressed="true">10분</button>
           <button type="button" data-min="60" aria-pressed="false">1시간</button>
@@ -409,7 +423,7 @@
             </div>
             <span class="badge s-none" id="sig-state">연결 대기</span>
           </div>
-          <canvas class="sig-wave" id="sig-wave" role="img" aria-label="식물 전기 신호 추이"></canvas>
+          <canvas class="sig-wave" id="sig-wave" role="img" aria-label="식물 신호분석 추이"></canvas>
           <div class="sig-range"><span id="sig-from"></span><span id="sig-to"></span></div>
           <div class="sig-legend">
             <span><i style="background:var(--chart-moisture)"></i>신호 (10초 평균, 흐린 선은 원본)</span>
@@ -896,7 +910,7 @@ async function loadWeather() {
   renderOutdoor(await api("/api/outdoor"));
 }
 
-// ---- 식물 전기 신호 (Supabase plant_signal_* 를 /api/signal 로 받아 그린다)
+// ---- 식물 신호분석 (Supabase plant_signal_* 를 /api/signal 로 받아 그린다)
 let sigMinutes = 10;
 let sigData = null;
 let sigTimer = null;
@@ -1029,7 +1043,7 @@ function renderSignal() {
       el("b", {}, `${signed(e.peak)}mV`),
       el("div", { class: "meta" }, `${hms(Date.parse(e.startedAt))} · ${(e.durationMs / 1000).toFixed(1)}초 · 문턱 ${Math.round(e.threshold)}mV`),
       eventSpark(e))));
-  if (!events.length) list.append(el("div", { class: "no-data", style: "margin:0" }, "아직 감지된 반응이 없어요.\n잎을 살짝 만지거나 불을 켜고 꺼 보세요."));
+  if (!events.length) list.append(el("div", { class: "no-data", style: "margin:0" }, "아직 감지된 반응이 없어요.\n잎을 살짝 건드리거나 불을 켜고 꺼 보세요."));
 }
 
 async function loadSignal() {
@@ -1063,9 +1077,9 @@ document.getElementById("sig-retry-btn").addEventListener("click", startSignal);
 // 표정 GIF: tangible-idea/esp32-mochi 의 extracted_emotes
 const MOOD_VIEW = {
   calm: ["nheo_mat", "평온해요", "가만히 쉬고 있어요"],
-  touch: ["happy_2", "간지러워요!", "식물이 자극을 느끼고 있는 상태에요"],
+  touch: ["happy_2", "신호가 움직여요", "신호가 평소보다 크게 변했어요 (원인은 알 수 없어요)"],
   startled: ["chong_mat", "어지러워요", "신호가 크게 튀었어요 (센 자극이거나 전극이 흔들려요)"],
-  after: ["hehe", "헤헤", "방금 누가 만졌어요"],
+  after: ["hehe", "헤헤", "방금 신호가 크게 변했어요"],
   waiting: ["mac_dinh", "신호 기다리는 중", "센서와 연결됐어요. 곧 신호가 와요"],
   offline: ["sleepy", "자는 중", "실시간 센서가 연결돼 있지 않아요"],
   noserver: ["sleepy", "실시간 연결 안 됨", "실시간은 Cloudflare 배포 서버에서만 돼요. 다시 연결하는 중"],
@@ -1187,6 +1201,20 @@ api("/api/config").then((c) => { config = c; }).catch(() => {}).finally(() => {
   loadWeather().catch(() => renderOutdoor({}));
   setInterval(() => loadWeather().catch(() => {}), 5 * 60 * 1000);
 });
+
+// ---- 휴대폰 앱(app/, Capacitor) 전용
+// 앱으로 돌아오면 기다리지 않고 바로 새 메시지를 받는다. 탭이 다시 보일 때도 같다(브라우저).
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+const AppPlugin = window.Capacitor?.Plugins?.App;
+if (AppPlugin) {
+  AppPlugin.addListener("resume", () => tick());
+  // Android 뒤로 가기: 설정 창 닫기 → 대화 탭으로 → 앱을 백그라운드로
+  AppPlugin.addListener("backButton", () => {
+    if (editor.open) editor.close();
+    else if (currentTab !== "chat") showTab("chat");
+    else AppPlugin.minimizeApp();
+  });
+}
 </script>
 </body>
 </html>

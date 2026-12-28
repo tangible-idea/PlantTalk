@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PlantTalk</title>
+<style>
+  :root { color-scheme: only light; }
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; place-items: center; background: #f4f6f3; color: #17211d; text-align: center;
+         font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+         padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom); box-sizing: border-box; }
+  svg { width: 48px; height: 48px; color: #426b31; }
+  h1 { font-size: 20px; margin: 12px 0 6px; }
+  p { color: #68756d; font-size: 14px; line-height: 1.6; margin: 0 0 20px; }
+  button { font: inherit; font-weight: 700; padding: 12px 28px; border: 0; border-radius: 14px; background: #cafa68; color: #17211d; }
+</style>
+</head>
+<body>
+<div>
+  <svg viewBox="0 0 26 26" aria-hidden="true"><path d="M5 21c0-9 5-15 16-16-.5 10-6 16-15 16" fill="currentColor" opacity=".18"/><path d="M5 21c0-9 5-15 16-16-.5 10-6 16-15 16M5 21c3-5 6-8 10-10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <h1>식물들과 연결하지 못했어요</h1>
+  <p>인터넷 연결을 확인하고<br>다시 시도해 주세요.</p>
+  <button onclick="location.replace('https://planttalk.mark-tangible.workers.dev/')">다시 시도</button>
+</div>
+</body>
+</html>

@@ -26,13 +26,14 @@
 firmware/   PlatformIO (Arduino core 3.x, pioarduino) 펌웨어
 server/     Node 20+ 서버: API, 상태 해석, Claude 대사 생성, Discord 연동, 대시보드
             (server/worker/ 는 같은 코드를 Cloudflare Workers 에서 돌리는 입구)
+app/        iOS·Android 앱 (Capacitor 로 배포된 대시보드를 감싼다, app/README.md)
 ```
 
 ### 서버 흐름
 
 1. 기기가 `POST /api/readings`로 측정값을 보낸다. Wi-Fi가 없으면 서버를 실행 중인 맥이 BLE로 기기에 연결해 값을 계속 받는다(아래 "BLE 수신").
 2. `status.js`가 식물별 기준치로 상태를 정한다: `dry` / `thirsty` / `ok` / `soggy`. 상태가 바뀌었는지, 물을 줬는지(수분 +15%p 이상), 배터리가 부족한지도 감지한다.
-3. 알릴 일이 생기면 `brain.js`가 Claude(`claude-opus-5-5`)를 한 번 호출한다. 식물들의 페르소나, 센서 값, 최근 채팅을 넘기면 "누가, 무슨 말을 할지"가 JSON으로 돌아온다.
+3. 알릴 일이 생기면 `brain.js`가 Claude(`claude-sonnet-5-5`)를 한 번 호출한다. 식물들의 페르소나, 센서 값, 최근 채팅을 넘기면 "누가, 무슨 말을 할지"가 JSON으로 돌아온다.
 4. `hub.js`가 답장을 채팅 기록에 남기고, 연결된 모든 메신저로 보낸다.
 5. 주인이 채팅방에 쓴 메시지도 같은 흐름을 거쳐, 관련 있는 식물들이 답한다.
 
@@ -45,7 +46,7 @@ npm install
 npm start              # http://localhost:8787
 ```
 
-- Claude 인증에는 `.env`의 `ANTHROPIC_API_KEY`를 쓰거나, `ant auth login` 프로필을 그대로 쓸 수 있다.
+- 대사는 Claude 가 만든다. `.env`에 `POE_API_KEY`(https://poe.com/api/keys)가 있으면 Poe 를 거쳐 부르고(모델은 `POE_MODEL`, 기본 `claude-sonnet-5.6`), 없으면 `ANTHROPIC_API_KEY`나 `ant auth login` 프로필로 Anthropic API 를 직접 부른다.
 - 대시보드(`/`)는 휴대폰에서 쓰기 좋게 **대화 / 식물 / 날씨** 세 탭으로 나뉜다. 휴대폰에서는 탭 막대가 화면 아래에, 넓은 화면에서는 위에 있다. 주소 뒤에 `#chat`, `#plants`, `#weather`를 붙이면 그 탭이 바로 열린다.
   - **대화**: 단체 채팅방에서 식물들과 대화한다. 다른 탭에 있을 때 식물이 말하면 탭에 숫자가 뜬다.
   - **식물**: 식물을 추가하고 캐릭터(성격, 말투, 예시 대사, 수분 기준치, 센서 기기 ID)를 수정한다. 슬라이더로 센서 값을 시뮬레이션해 하드웨어 없이도 대화를 테스트할 수 있다.
@@ -72,13 +73,13 @@ npm install
 npx wrangler login                          # 브라우저에서 Cloudflare 계정 로그인
 npx wrangler secret put ADMIN_TOKEN         # 대시보드 관리자 토큰 (openssl rand -hex 16 등)
 npx wrangler secret put DEVICE_TOKEN        # 펌웨어 config.h 의 DEVICE_TOKEN 과 같은 값
-npx wrangler secret put ANTHROPIC_API_KEY
+npx wrangler secret put POE_API_KEY         # Poe 키 (또는 ANTHROPIC_API_KEY)
 npx wrangler secret put DISCORD_WEBHOOK_URL # 선택
 npx wrangler secret put KMA_SERVICE_KEY     # 선택, 기상청 단기예보
 npm run cf:deploy                           # https://planttalk.<계정>.workers.dev
 ```
 
-- 로컬에서 먼저 보려면 `server/.dev.vars` 에 `ADMIN_TOKEN=…`, `DEVICE_TOKEN=…`, `ANTHROPIC_API_KEY=…` 를 적고 `npm run cf:dev`.
+- 로컬에서 먼저 보려면 `server/.dev.vars` 에 `ADMIN_TOKEN=…`, `DEVICE_TOKEN=…`, `POE_API_KEY=…` 를 적고 `npm run cf:dev`.
 - 펌웨어 `config.h` 의 `SERVER_URL` 을 배포 주소(https)로 바꾸고 다시 올린다.
 - 식물 목록과 채팅 기록은 읽을 때 토큰이 필요 없다. 가족만 보게 하려면 Cloudflare Zero Trust Access 로 이메일 인증을 앞에 두고, 센서가 쓰는 `/api/readings` 는 Access 에서 뺀다.
 - 무료 플랜으로 충분한 규모다(Durable Object SQLite 저장소는 무료 플랜에서도 쓸 수 있다). Claude 호출 비용은 별도.

@@ -7,7 +7,8 @@
 #   make ecg-build    심전도 펌웨어 빌드만
 #   make server       서버 실행 (BLE 수신 켬)
 #   make test         서버 테스트
-#   make tunnel       Cloudflare Tunnel 로 서버를 인터넷에 공개 (make server 와 다른 터미널에서)
+#   make ios          iOS 앱(app/)을 빌드해서 USB 로 연결된 실제 아이폰에 설치하고 실행
+#   make tunnel      Cloudflare Tunnel 로 서버를 인터넷에 공개 (make server 와 다른 터미널에서)
 #
 # 포트는 자동으로 찾는다. 여러 개 꽂혀 있으면 직접 지정: make esp PORT=/dev/cu.usbmodem2101
 
@@ -16,7 +17,7 @@ FW := firmware
 CONFIG := $(FW)/include/config.h
 PORT ?= $(firstword $(wildcard /dev/cu.usbmodem*))
 
-.PHONY: esp esp-build esp-upload esp-monitor esp-port ecg ecg-build ecg-upload server test tunnel
+.PHONY: ios esp esp-build esp-upload esp-monitor esp-port ecg ecg-build ecg-upload server test tunnel
 
 esp: esp-upload esp-monitor
 
@@ -104,3 +105,26 @@ tunnel:
 	else \
 		cloudflared tunnel --url http://localhost:$(SERVER_PORT); \
 	fi
+
+# ---- iOS 앱 (Capacitor, app/) -> 연결된 실제 아이폰에 설치 ----
+# 연결된 기기가 여러 대면 IOS_DEVICE=<이름 일부 또는 UDID> 로 고른다. 예: make ios IOS_DEVICE=iPhone16
+# 아이폰은 USB 로 연결하고 잠금을 푼 상태여야 한다. 처음 설치 뒤에는
+# 설정 > 일반 > VPN 및 기기 관리 에서 개발자 앱을 신뢰해야 실행된다.
+IOS_DEVICE ?=
+IOS_BUNDLE := com.planttalk.app
+IOS_LIST := $(or $(TMPDIR),/tmp)/planttalk-devices.json
+# Capacitor 9 는 Node 24 이상이 필요하다. nvm 에 24 가 있으면 그것을 쓴다.
+NODE24 := $(lastword $(sort $(wildcard $(HOME)/.nvm/versions/node/v24.*/bin)))
+
+ios:
+	@export PATH="$(if $(NODE24),$(NODE24):)$$PATH"; cd app && { [ -d node_modules ] || npm install; } && npx cap sync ios
+	@xcrun devicectl list devices --json-output "$(IOS_LIST)" >/dev/null 2>&1 || true
+	@set -e; \
+	INFO=$$(python3 -I app/scripts/ios-device.py "$(IOS_LIST)" "$(IOS_DEVICE)") || { \
+		echo ">> 연결된 아이폰을 찾지 못했습니다. USB 로 연결하고 잠금을 푼 뒤 '이 컴퓨터를 신뢰'를 누르세요."; \
+		echo "   (여러 대면 make ios IOS_DEVICE=이름일부)"; exit 1; }; \
+	set -- $$INFO; UDID=$$1; CORE=$$2; echo ">> 기기: $$3 ($$UDID)"; \
+	cd app/ios/App && xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+		-destination "id=$$UDID" -derivedDataPath ../DerivedData -allowProvisioningUpdates build -quiet; \
+	xcrun devicectl device install app --device $$CORE ../DerivedData/Build/Products/Debug-iphoneos/App.app; \
+	xcrun devicectl device process launch --device $$CORE --terminate-existing $(IOS_BUNDLE)

@@ -2,8 +2,7 @@
 // Claude 호출 순서(hub 의 큐)와 아침 인사 알람도 여기서 처리한다.
 // 서버(src/index.js)와 같은 모듈(store-core, hub, brain, readings, weather...)을 그대로 쓴다.
 import { DurableObject } from "cloudflare:workers";
-import Anthropic from "@anthropic-ai/sdk";
-import { createPlanner } from "../src/brain.js";
+import { createPlanner, llmFromEnv } from "../src/brain.js";
 import { createHub } from "../src/hub.js";
 import { dayInfo, describeDay, fetchHolidays } from "../src/holidays.js";
 import { describeForecast, fetchForecast, toGrid } from "../src/kma.js";
@@ -71,8 +70,8 @@ export class PlantHome extends DurableObject {
     const env = this.env;
     const messengers = env.DISCORD_WEBHOOK_URL ? [createDiscordWebhook(env.DISCORD_WEBHOOK_URL)] : [];
     const planReplies = createPlanner({
-      client: new Anthropic({ apiKey: env.ANTHROPIC_API_KEY || null }),
-      model: env.CLAUDE_MODEL || undefined,
+      // POE_API_KEY 가 있으면 Poe, 없으면 ANTHROPIC_API_KEY 로 Claude 를 부른다
+      ...llmFromEnv({ ...env, ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY ?? "" }),
       language: env.CHAT_LANGUAGE || undefined,
       owner: this.owner,
       timeZone: this.timeZone,
