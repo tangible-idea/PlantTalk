@@ -16,7 +16,7 @@ export const TOOL_DEFINITIONS = [
     input_schema: {
       type: "object",
       properties: {
-        place: { type: "string", description: "City or district name. Omit for the owner's home. If a Korean name is not found, try the English name." },
+        place: { type: "string", description: "City name in English, e.g. Busan, Jeju, Tokyo. Use the city, not a district or neighborhood. Omit for the owner's home." },
         days: { type: "integer", description: "Days of daily forecast including today, 1 to 10. Default 3." },
       },
       additionalProperties: false,
@@ -66,10 +66,12 @@ async function getJson(fetchImpl, base, params, headers) {
   return res.json();
 }
 
+// 한글 이름은 엉뚱한 곳이 나온다("부산" -> 충북의 산, "서울" -> 없음). 영어 이름으로 찾고, 같은 이름 중 인구가 가장 많은 도시를 고른다(섬은 한가운데 산 날씨가 나와서 뺀다).
 async function findPlace(fetchImpl, name) {
-  const { results } = await getJson(fetchImpl, "https://geocoding-api.open-meteo.com/v1/search", { name, count: 1, language: "ko" });
-  const hit = results?.[0];
-  if (!hit) throw new Error(`place not found: ${name}`);
+  if (/[ㄱ-ㅎ가-힣]/.test(name)) throw new Error("use the city's English name, e.g. Busan");
+  const { results } = await getJson(fetchImpl, "https://geocoding-api.open-meteo.com/v1/search", { name, count: 10, language: "ko" });
+  const hit = (results ?? []).filter((r) => r.feature_code?.startsWith("PPL") && r.population > 0).sort((a, b) => b.population - a.population)[0];
+  if (!hit) throw new Error(`city not found: ${name}. Try the nearest larger city`);
   return { place: [hit.name, hit.admin1, hit.country].filter(Boolean).join(", "), lat: hit.latitude, lon: hit.longitude };
 }
 
@@ -148,7 +150,10 @@ export function createTools({ store, location, timeZone, country = "KR", fetchIm
           prop: "extracts", exintro: 1, explaintext: 1, exchars: 1200, exlimit: 3,
         },
         { "User-Agent": "houseplant-chat-bot/1.0" },
-      );
+      ).catch((err) => {
+        // 익명 요청은 IP 별 한도가 낮아 429 가 자주 난다. 대화가 멈추지 않게 아는 만큼 답하게 한다
+        throw new Error(`Wikipedia is unavailable (${err.message}). Don't retry now. Answer from general knowledge if you are confident, otherwise say you couldn't check`);
+      });
       const pages = (json.query?.pages ?? []).filter((p) => p.extract).sort((a, b) => a.index - b.index);
       return pages.length ? pages.map((p) => `# ${p.title}\n${p.extract}`).join("\n\n") : `no results for "${q}"`;
     },
