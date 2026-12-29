@@ -13,7 +13,7 @@ const DEFAULT_THRESHOLDS = { dry: 25, thirsty: 45, soggy: 85 };
 const SLEEP_SECONDS = { dry: 15 * 60, thirsty: 30 * 60, ok: 60 * 60, soggy: 60 * 60 };
 export const DEFAULT_SLEEP_SECONDS = 30 * 60;
 
-const WATERED_JUMP = 15; // 수분이 이만큼 한 번에 오르면 물을 준 것으로 본다
+export const WATERED_JUMP = 15; // 수분이 이만큼 한 번에 오르면 물을 준 것으로 본다
 const LOW_BATTERY = 15;
 
 export function classify(plant, moisture) {
