@@ -11,6 +11,7 @@ import { createKma } from "./kma.js";
 import { startMorningGreeting } from "./morning.js";
 import { createReadings, sanitizePlant, validPlantId } from "./readings.js";
 import { createStore } from "./store.js";
+import { createTools } from "./tools.js";
 import { createWeather } from "./weather.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -50,7 +51,12 @@ if (process.env.DISCORD_BOT_TOKEN && process.env.DISCORD_CHANNEL_ID && process.e
     }),
   );
 }
-const hub = createHub({ store, planReplies, messengers, context: outdoorContext });
+const tools = createTools({
+  store,
+  location: () => (weather ? { ...weather.location(), place: weather.current()?.place } : null),
+  country: process.env.HOLIDAY_COUNTRY || "KR",
+});
+const hub = createHub({ store, planReplies, messengers, context: outdoorContext, tools });
 
 function bearer(req) {
   return (req.get("authorization") || "").replace(/^Bearer\s+/i, "");

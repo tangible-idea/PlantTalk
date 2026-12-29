@@ -11,6 +11,7 @@ import { fetchSignal, signalQuery } from "../src/signal.js";
 import { judgeTouch, touchedPlant } from "../src/touch.js";
 import { createReadings, sanitizePlant, validPlantId } from "../src/readings.js";
 import { createStoreFromData } from "../src/store-core.js";
+import { createTools } from "../src/tools.js";
 import { describeWeather, fetchWeather } from "../src/weather.js";
 import seedPlants from "../plants.example.json";
 import { createDiscordWebhook } from "./discord-webhook.js";
@@ -77,7 +78,13 @@ export class PlantHome extends DurableObject {
       timeZone: this.timeZone,
     });
     this.messengers = messengers;
-    this.hub = createHub({ store: this.store, planReplies, messengers, context: () => this.describeOutdoor() });
+    const tools = createTools({
+      store: this.store,
+      location: () => this.location(),
+      timeZone: this.timeZone,
+      country: env.HOLIDAY_COUNTRY || "KR",
+    });
+    this.hub = createHub({ store: this.store, planReplies, messengers, context: () => this.describeOutdoor(), tools });
     // 센서 이벤트로 시작한 Claude 호출도 응답 뒤까지 이어지도록 waitUntil 에 건다
     const hub = { sensorEvents: (plant, events) => this.ctx.waitUntil(this.hub.sensorEvents(plant, events)) };
     this.readings = createReadings({ store: this.store, hub, owner: this.owner });
@@ -251,15 +258,19 @@ export class PlantHome extends DurableObject {
     for (const v of this.liveSockets("viewer")) try { v.send(out); } catch {}
   }
 
-  // 잎을 분명하게 만졌다: 직전 10분 동안 터치가 없었으면 그 식물이 채팅으로 먼저 말을 건다
+  // 잎 신호가 크게 변했다: 조용하던 중이었고 먼저 말 건 지 오래됐으면 그 식물이 대화를 꺼낸다 (간격은 touch.js)
   async onTouch(device, report) {
-    const last = (await this.ctx.storage.get("lastTouchAt")) ?? 0;
-    const touch = judgeTouch(report, last);
+    const storage = this.ctx.storage;
+    const touch = judgeTouch(report, await storage.get("lastTouchAt"), await storage.get("lastTouchSpokeAt"));
     if (!touch) return;
-    await this.ctx.storage.put("lastTouchAt", touch.at);
+    await storage.put("lastTouchAt", touch.at);
     const plant = touchedPlant(this.store, this.env.SIGNAL_PLANT, device);
-    console.log(`[touch] ${device} ${touch.peakMv}mV ${touch.durationMs}ms -> ${touch.speak ? `${plant?.id} 말 걸기` : "10분 안이라 조용히"}`);
-    if (touch.speak && plant) await this.hub.touched(plant, touch);
+    console.log(`[touch] ${device} -> ${touch.speak && plant ? `${plant.id} 말 걸기` : "조용히"}`);
+    if (!touch.speak || !plant) return;
+    await storage.put("lastTouchSpokeAt", touch.at);
+    // 아무도 대시보드를 안 열었으면 날씨가 오래됐을 수 있다
+    await this.refreshOutdoor().catch(() => {});
+    await this.hub.touched(plant);
   }
 
   webSocketClose(ws) {

@@ -9,7 +9,8 @@
  *   relayOwner?(author, text): Promise<void>   다른 채널에서 온 주인 메시지를 이 채널에도 보여줄 때
  */
 // context: Claude 에 함께 넘길 바깥 맥락(날씨, 대기질, 예보, 공휴일)을 문자열로 돌려주는 함수
-export function createHub({ store, planReplies, messengers, context = () => null }) {
+// tools: 식물이 대화 중에 부를 수 있는 도구 (tools.js 의 createTools)
+export function createHub({ store, planReplies, messengers, context = () => null, tools }) {
   // Claude 호출이 겹치면 식물들이 서로의 답을 못 보고 말하게 되므로 한 번에 하나씩 처리한다.
   let queue = Promise.resolve();
   let pending = 0; // 답장을 만드는 중인 작업 수. 채팅방의 "입력 중" 표시에 쓴다
@@ -29,6 +30,7 @@ export function createHub({ store, planReplies, messengers, context = () => null
       readingsOf: (id) => store.readings(id),
       chat: store.recentChat(30),
       context: context(),
+      tools,
       trigger,
     });
     for (const { plantId, text } of replies) {
@@ -67,9 +69,10 @@ export function createHub({ store, planReplies, messengers, context = () => null
       return enqueue(() => speak({ type: "morning" }));
     },
 
-    // 잎 전극이 분명한 터치를 감지했을 때 (worker/home.js 가 10분에 한 번까지만 부른다)
-    touched(plant, { peakMv, durationMs }) {
-      return enqueue(() => speak({ type: "touch", plantId: plant.id, peakMv, durationMs }));
+    // 잎 전극 신호가 크게 변했을 때 (worker/home.js 가 touch.js 의 간격을 지켜 부른다).
+    // 신호 얘기를 하는 게 아니라, 식물이 쓸모 있는 말을 먼저 꺼내는 계기로만 쓴다.
+    touched(plant) {
+      return enqueue(() => speak({ type: "touch", plantId: plant.id }));
     },
 
     sensorEvents(plant, events) {
